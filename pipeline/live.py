@@ -1,6 +1,6 @@
 """Intraday snapshot for "today": latest prices of the session in progress.
 
-Written to site/data/live.json at deploy time (every ~30 minutes); never committed.
+Written to site/data/live.json at deploy time (about every 10 minutes on weekdays); never committed.
 The page appends it as a provisional last row after the daily (closed) data.
 """
 import json

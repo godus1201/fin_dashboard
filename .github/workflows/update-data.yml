@@ -2,7 +2,7 @@ name: update-data
 
 on:
   schedule:
-    - cron: "30 22 * * 0-4"   # 22:30 UTC Sun–Thu = 07:30 KST Mon–Fri
+    - cron: "30 0 * * 2-6"    # 00:30 UTC Tue–Sat = 09:30 KST, after each US Mon–Fri session
   workflow_dispatch:
 
 permissions:

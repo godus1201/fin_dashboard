@@ -19,6 +19,12 @@ export function sma(values, n) {
   return out;
 }
 
+/** Carry the last value forward over nulls (leading nulls stay null). */
+export function ffill(values) {
+  let last = null;
+  return values.map((v) => (isNum(v) ? (last = v) : last));
+}
+
 const zip = (a, b, f) => a.map((x, i) => (isNum(x) && isNum(b[i]) ? f(x, b[i]) : null));
 
 export const gap = (values, ma) => zip(values, ma, (v, m) => v - m);

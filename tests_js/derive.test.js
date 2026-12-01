@@ -47,3 +47,14 @@ test('deriveTable with short warm-up leaves early MA null', () => {
   assert.equal(t.columns.dxy_ma_200[0], null);
   assert.equal(t.columns.dxy_ma_3y[9], null);
 });
+
+test('a gap inside the warm-up does not blank the long MA in the window', () => {
+  const p = payload(1000, 10);
+  for (let i = 300; i < 316; i++) p.series.usdkrw[i] = null;      // 16-day hole, inside the 3y window
+  p.series.dxy[1005] = null;                                       // a hole inside the visible window
+  const t = deriveTable(p, { dxyN: 200, goldM: 50 });
+  assert.ok(t.columns.usdkrw_ma_3y.every((v) => v !== null));
+  assert.equal(t.columns.dxy[5], null);                            // raw value stays empty
+  assert.equal(t.columns.dxy_gap_200[5], null);                    // no gap without a value
+  assert.notEqual(t.columns.dxy_ma_200[6], null);                  // MA carries on after the hole
+});

@@ -5,11 +5,11 @@ import pandas as pd
 import pytest
 
 from pipeline.build import SERIES_SYMBOLS, SOURCE_LABELS, Fetchers, run
-from pipeline.dxy_check import FX_SYMBOLS
 from pipeline.errors import FetchError
 from pipeline.store import read_raw
 
 NOW = datetime(2026, 12, 1, 23, 30, tzinfo=UTC)       # NY 18:30 -> 2026-12-01 complete
+SCHEDULED = datetime(2026, 12, 2, 0, 30, tzinfo=UTC)  # cron time: London bar of 12-02 is 30 min old
 CAL = pd.bdate_range("2005-01-03", "2026-12-02")
 
 
@@ -71,8 +71,9 @@ def test_run_marks_stale_and_keeps_old_data(raw, tmp_path):
     first = run(raw, out, NOW, fake_fetchers())
     p = run(raw, out, NOW + timedelta(days=1), fake_fetchers(cnn=_raises))
     assert p["stale"] == ["fng"]
-    assert p["window"]["end"] == "2026-12-01"                 # held back by stale F&G
-    assert p["series"]["fng"] == first["series"]["fng"]
+    assert p["window"]["end"] == "2026-12-02"                 # healthy series keep advancing
+    assert p["series"]["fng"][:-1] == first["series"]["fng"]  # stored F&G kept as-is
+    assert p["series"]["fng"][-1] == first["series"]["fng"][-1] and p["filled"]["fng"][-1] == 1
 
 
 def test_run_fails_when_no_data_at_all(raw, tmp_path):
@@ -86,11 +87,17 @@ def test_incomplete_bar_is_never_stored(raw, tmp_path):
         assert read_raw(key, raw).index.max() == pd.Timestamp("2026-12-01")
 
 
-def test_dxy_fallback_uses_formula(raw, tmp_path):
-    p = run(raw, tmp_path / "out.json", NOW, fake_fetchers(fail=("dxy",), fx=True))
+def test_dxy_fallback_uses_formula_without_touching_official_data(raw, tmp_path):
+    first = run(raw, tmp_path / "out.json", NOW - timedelta(days=3), fake_fetchers())   # official to 11-27
+    stored = read_raw("dxy", raw)
+    p = run(raw, tmp_path / "out.json", SCHEDULED, fake_fetchers(fail=("dxy",), fx=True))
     assert p["stale"] == ["dxy"]
-    assert read_raw("dxy", raw).iloc[-1] == pytest.approx(50.14348112)   # all FX rates = 1.0
-    assert set(FX_SYMBOLS.values())  # FX symbols were the fallback source
+    assert read_raw("dxy", raw).equals(stored)                       # official file untouched
+    i = p["dates"].index("2026-11-27")
+    assert p["series"]["dxy"][i] == 100.0                            # official value kept
+    assert p["series"]["dxy"][-1] == pytest.approx(50.14348112)     # formula only after it (FX = 1.0)
+    assert p["dates"][-2:] == ["2026-11-30", "2026-12-01"]           # weekdays only
+    assert first["stale"] == []
 
 
 def test_incremental_fetch_starts_ten_days_before_last_stored(raw, tmp_path):
@@ -113,7 +120,16 @@ def test_usdkrw_is_redated_to_ny_close(raw, tmp_path):
             s = pd.Series([float(d.strftime("%Y%m%d")) for d in s.index], index=s.index)
         return s
     f.fdr = fdr
-    run(raw, tmp_path / "out.json", NOW, f)
+    run(raw, tmp_path / "out.json", SCHEDULED, f)
     krw = read_raw("usdkrw", raw)
     assert krw[pd.Timestamp("2026-11-27")] == 20261130.0     # Monday's bar -> Friday's NY close
     assert krw.index.max() == pd.Timestamp("2026-12-01")      # label 12-02 -> NY close 12-01
+
+
+def test_usdkrw_in_progress_bar_not_stored_midday(raw, tmp_path):
+    midday = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)      # London bar of 12-01 is 12h old
+    f = fake_fetchers()
+    inner = f.fdr
+    f.fdr = lambda sym, start: inner(sym, start)[lambda s: s.index <= "2026-12-01"]
+    run(raw, tmp_path / "out.json", midday, f)
+    assert read_raw("usdkrw", raw).index.max() == pd.Timestamp("2026-11-27")

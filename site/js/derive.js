@@ -1,5 +1,5 @@
 // Turn the pipeline payload into the table every chart and the CSV read from.
-import { sma, gap, gapPct, ratio } from './indicators.js';
+import { sma, gap, gapPct, ratio, ffill } from './indicators.js';
 
 export const MA_1Y = 252;
 export const MA_3Y = 756;
@@ -10,8 +10,11 @@ export const MA_3Y = 756;
  */
 export function deriveTable(payload, { dxyN, goldM }) {
   const s = payload.series;
-  const dxyMa = sma(s.dxy, dxyN);
-  const goldMa = sma(s.gold, goldM);
+  // Averages run over a forward-filled copy, so a data hole (e.g. a 3-week gap in
+  // 2008 USD/KRW) does not blank a 3-year average for 3 years. Raw values stay as-is.
+  const ma = (values, n) => sma(ffill(values), n);
+  const dxyMa = ma(s.dxy, dxyN);
+  const goldMa = ma(s.gold, goldM);
   const full = {
     dxy: s.dxy,
     usdkrw: s.usdkrw,
@@ -26,10 +29,10 @@ export function deriveTable(payload, { dxyN, goldM }) {
     [`gold_gap_${goldM}`]: gap(s.gold, goldMa),
     [`gold_gap_pct_${goldM}`]: gapPct(s.gold, goldMa),
     gold_silver_ratio: ratio(s.gold, s.silver),
-    dxy_ma_1y: sma(s.dxy, MA_1Y),
-    dxy_ma_3y: sma(s.dxy, MA_3Y),
-    usdkrw_ma_1y: sma(s.usdkrw, MA_1Y),
-    usdkrw_ma_3y: sma(s.usdkrw, MA_3Y),
+    dxy_ma_1y: ma(s.dxy, MA_1Y),
+    dxy_ma_3y: ma(s.dxy, MA_3Y),
+    usdkrw_ma_1y: ma(s.usdkrw, MA_1Y),
+    usdkrw_ma_3y: ma(s.usdkrw, MA_3Y),
   };
   const from = payload.dates.indexOf(payload.window.start);
   const to = payload.dates.indexOf(payload.window.end) + 1;

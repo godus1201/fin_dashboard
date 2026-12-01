@@ -34,6 +34,9 @@ def fetch_cnn_fng(start: str, timeout: float = 30) -> pd.Series:
     if resp.status_code != 200:
         raise FetchError(f"CNN HTTP {resp.status_code}: {resp.text[:200]}")
     try:
-        return parse_cnn_payload(resp.json())
+        series = parse_cnn_payload(resp.json())
     except (ValueError, KeyError, TypeError) as e:
         raise FetchError(f"CNN payload unusable: {e!r}") from e
+    if series.empty:
+        raise FetchError("CNN returned no usable data points")
+    return series

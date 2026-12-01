@@ -64,3 +64,10 @@ def test_fetch_cnn_sends_browser_headers_and_start(monkeypatch):
     assert seen["url"].endswith("/graphdata/2026-11-20")
     assert seen["headers"] == CNN_HEADERS and "Mozilla" in CNN_HEADERS["User-Agent"]
     assert len(s) == 4
+
+
+def test_fetch_cnn_raises_when_no_usable_points(monkeypatch):
+    early_only = {"fear_and_greed_historical": {"data": [SAMPLE["fear_and_greed_historical"]["data"][0]]}}  # 2021-01-04
+    monkeypatch.setattr(fetch_cnn.requests, "get", lambda *a, **k: _Resp(200, json.dumps(early_only)))
+    with pytest.raises(FetchError):
+        fetch_cnn_fng("2024-01-01")

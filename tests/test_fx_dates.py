@@ -26,3 +26,24 @@ def test_mapping_never_produces_duplicate_or_weekend_dates():
     out = to_ny_close_dates(s)
     assert out.index.is_unique and out.index.is_monotonic_increasing
     assert (out.index.day_of_week < 5).all()
+
+
+from datetime import UTC, datetime
+
+
+def test_in_progress_bar_dropped_once_it_has_drifted():
+    # winter: label 12-01 is the London bar of 12-01, in progress until midnight
+    s = _s(["2026-11-30", "2026-12-01"])
+    late = to_ny_close_dates(s, now_utc=datetime(2026, 12, 1, 6, 52, tzinfo=UTC))
+    assert late.index.strftime("%Y-%m-%d").tolist() == ["2026-11-27"]
+    early = to_ny_close_dates(s, now_utc=datetime(2026, 12, 1, 0, 30, tzinfo=UTC))
+    assert early.index.strftime("%Y-%m-%d").tolist() == ["2026-11-27", "2026-11-30"]
+
+
+def test_in_progress_bar_rule_in_summer_time():
+    # summer: label 06-30 is the London bar of 07-01 (starts 23:00 UTC on 06-30)
+    s = _s(["2026-06-29", "2026-06-30"])
+    early = to_ny_close_dates(s, now_utc=datetime(2026, 6, 30, 23, 30, tzinfo=UTC))   # London 00:30
+    assert early.index.strftime("%Y-%m-%d").tolist() == ["2026-06-29", "2026-06-30"]
+    late = to_ny_close_dates(s, now_utc=datetime(2026, 7, 1, 12, 0, tzinfo=UTC))      # London 13:00
+    assert late.index.strftime("%Y-%m-%d").tolist() == ["2026-06-29"]

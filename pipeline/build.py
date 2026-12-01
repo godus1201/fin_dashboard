@@ -48,32 +48,48 @@ def _start_after(stored: pd.Series, default: str) -> str:
     return (stored.index.max() - timedelta(days=REFETCH_DAYS)).strftime("%Y-%m-%d")
 
 
-def _fetch_fx(fetchers: Fetchers, start: str) -> pd.DataFrame:
-    return pd.DataFrame({k: to_ny_close_dates(fetchers.fdr(sym, start)) for k, sym in FX_SYMBOLS.items()})
+def _fetch_fx(fetchers: Fetchers, start: str, now_utc: datetime) -> pd.DataFrame:
+    return pd.DataFrame({k: to_ny_close_dates(fetchers.fdr(sym, start), now_utc) for k, sym in FX_SYMBOLS.items()})
 
 
-def _collect_fdr(key: str, raw_dir: Path, fetchers: Fetchers, stale: list[str], cutoff) -> pd.Series:
+def _dxy_formula_fallback(official: pd.Series, fetchers: Fetchers, start: str, now_utc: datetime) -> pd.Series:
+    """Extend official DXY with ICE-formula values for this run only.
+
+    Formula values are never written to dxy.csv: they only cover weekdays after the
+    last official date, and the next successful fetch (which re-reads 10 days back from
+    the last official date) brings the official values for those days.
+    """
+    try:
+        formula = trim_incomplete(compute_dxy(_fetch_fx(fetchers, start, now_utc)), last_complete_date(now_utc))
+    except FetchError as e:
+        log.warning("dxy formula fallback failed: %s", e)
+        return official
+    if not official.empty:
+        formula = formula[formula.index > official.index.max()]
+    formula = formula[formula.index.day_of_week < 5]
+    log.warning("dxy extended with ICE formula for %d day(s)", len(formula))
+    return pd.concat([official, formula]).sort_index()
+
+
+def _collect_fdr(key: str, raw_dir: Path, fetchers: Fetchers, stale: list[str], now_utc: datetime) -> pd.Series:
+    cutoff = last_complete_date(now_utc)
     start = _start_after(read_raw(key, raw_dir), DEFAULT_START)
     try:
         fetched = fetchers.fdr(SERIES_SYMBOLS[key], start)
         if key in FX_KEYS:
-            fetched = to_ny_close_dates(fetched)
+            fetched = to_ny_close_dates(fetched, now_utc)
         series = append_raw(key, trim_incomplete(fetched, cutoff), raw_dir)
     except FetchError as e:
         log.warning("%s fetch failed, using stored data: %s", key, e)
         stale.append(key)
         series = read_raw(key, raw_dir)
         if key == "dxy":
-            try:
-                series = append_raw("dxy", trim_incomplete(compute_dxy(_fetch_fx(fetchers, start)), cutoff), raw_dir)
-                log.warning("dxy filled from ICE formula over FX rates since %s", start)
-            except FetchError as fx_err:
-                log.warning("dxy formula fallback failed: %s", fx_err)
+            series = _dxy_formula_fallback(series, fetchers, start, now_utc)
         return series
     if key == "dxy":
         fx_start = (pd.Timestamp(cutoff) - timedelta(days=365)).strftime("%Y-%m-%d")
         try:
-            computed = compute_dxy(_fetch_fx(fetchers, fx_start))
+            computed = compute_dxy(_fetch_fx(fetchers, fx_start, now_utc))
             mean_err, max_err = mean_rel_error(series, computed), max_rel_error(series, computed)
             level = logging.WARNING if mean_err > DXY_TOLERANCE else logging.INFO
             log.log(level, "DXY formula relative error over last year: mean %.4f%%, max %.4f%%",
@@ -123,7 +139,7 @@ def run(raw_dir: Path, out_path: Path, now_utc: datetime, fetchers: Fetchers | N
     fetchers = fetchers or Fetchers()
     cutoff = last_complete_date(now_utc)
     stale: list[str] = []
-    series = {k: _collect_fdr(k, raw_dir, fetchers, stale, cutoff) for k in SERIES_SYMBOLS}
+    series = {k: _collect_fdr(k, raw_dir, fetchers, stale, now_utc) for k in SERIES_SYMBOLS}
     series["fng"], fng_source = _collect_fng(raw_dir, fetchers, stale, cutoff)
     series = {k: trim_incomplete(series[k], cutoff) for k in SERIES_KEYS}
     empty = [k for k, s in series.items() if s.dropna().empty]

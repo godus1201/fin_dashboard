@@ -18,9 +18,12 @@ class Aligned:
     warmup_days: int
 
 
+DAILY_CLOSE_HOUR_NY = 17  # daily futures / ICE index bars close at 17:00 New York time
+
+
 def last_complete_date(now_utc: datetime) -> date:
     ny = now_utc.astimezone(NY)
-    return ny.date() if ny.hour >= 18 else ny.date() - timedelta(days=1)
+    return ny.date() if ny.hour >= DAILY_CLOSE_HOUR_NY else ny.date() - timedelta(days=1)
 
 
 def trim_incomplete(s: pd.Series, cutoff: date) -> pd.Series:
@@ -34,9 +37,11 @@ def common_window(series: dict[str, pd.Series]) -> tuple[pd.Timestamp, pd.Timest
 
 def align(series: dict[str, pd.Series], calendar_key: str = "dxy",
           warmup_days: int = 1000, max_ffill: int = 3) -> Aligned:
-    start, end = common_window(series)
+    # The window starts when every series has data and ends on the calendar's last day.
+    # A series that stops earlier (stale source) is carried up to max_ffill days, then empty,
+    # so one failing source does not hold the whole dashboard back.
+    start, _ = common_window(series)
     cal = series[calendar_key].dropna().sort_index().index
-    cal = cal[cal <= end]
     first = int(cal.searchsorted(start))           # first calendar day >= common start
     dates = cal[max(0, first - warmup_days):]
     values, filled = {}, {}

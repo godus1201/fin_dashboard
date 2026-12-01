@@ -20,7 +20,19 @@ def _london_bar_day(label: pd.Timestamp) -> pd.Timestamp:
     return nxt if in_summer_time else label
 
 
-def to_ny_close_dates(s: pd.Series) -> pd.Series:
+# A bar still in progress shows the live price, not the price at its start. Within a few
+# hours of London midnight the two are close; after that the bar is dropped until it ends.
+MAX_IN_PROGRESS_HOURS = 3
+
+
+def to_ny_close_dates(s: pd.Series, now_utc: datetime | None = None) -> pd.Series:
     bar_days = pd.DatetimeIndex([_london_bar_day(d) for d in s.index])
-    out = pd.Series(s.to_numpy(), index=pd.DatetimeIndex(bar_days - pd.offsets.BDay(1), name="date"), name=s.name)
+    keep = pd.Series(True, index=range(len(s)))
+    if now_utc is not None:
+        london_now = now_utc.astimezone(LONDON)
+        today = pd.Timestamp(london_now.date())
+        drifted = london_now.hour >= MAX_IN_PROGRESS_HOURS
+        keep = pd.Series([(d < today) or (d == today and not drifted) for d in bar_days])
+    mask = keep.to_numpy()
+    out = pd.Series(s.to_numpy()[mask], index=pd.DatetimeIndex(bar_days[mask] - pd.offsets.BDay(1), name="date"), name=s.name)
     return out[~out.index.duplicated(keep="last")].sort_index()

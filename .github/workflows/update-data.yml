@@ -4,7 +4,13 @@ on:
   schedule:
     - cron: "30 0 * * 2-6"    # daily closes: 00:30 UTC Tue–Sat = 09:30 KST, after each US Mon–Fri session
     - cron: "5,15,25,35,45,55 * * * 1-5"   # intraday snapshot for "today" (live.json): every 10 min, Mon–Fri UTC
-  workflow_dispatch:
+  workflow_dispatch:          # also sent every 10 min by scripts/trigger-workflow.sh (cron on aiserver)
+    inputs:
+      mode:
+        description: "full = daily closes + deploy, live = today's snapshot + deploy only"
+        type: choice
+        options: [full, live]
+        default: full
   push:                       # deploy right after code changes are pushed
     branches: [main]
     paths-ignore:
@@ -23,8 +29,11 @@ concurrency:
 
 jobs:
   update:
-    # the half-hourly schedule only refreshes the intraday snapshot (deploy job)
-    if: github.event_name != 'schedule' || github.event.schedule == '30 0 * * 2-6'
+    # the 10-minute schedule and live dispatches only refresh the intraday snapshot (deploy job)
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule == '30 0 * * 2-6') ||
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.mode != 'live')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -55,3 +55,16 @@ public 저장소에서 60일 동안 커밋이 없으면 GitHub가 schedule 워�
 어떤 소스의 수집이 실패하면 저장된 데이터로 페이지를 만들고, 해당 카드와 차트에 "갱신 실패" 배지를 표시합니다.
 다른 시계열은 계속 갱신됩니다. 멈춘 소스는 최대 3영업일까지 직전 값으로 이어 그리고("직전값" 표시), 그 뒤로는 빈칸으로 둡니다.
 CNN이나 Yahoo가 GitHub Actions 서버의 요청을 계속 막으면, 로컬 PC에서 `uv run python -m pipeline.build`를 실행한 뒤 `data/`와 `site/data/`를 커밋해 푸시하면 됩니다.
+
+## 예약 실행 (aiserver cron)
+
+GitHub 자체 예약 실행(schedule)은 실행이 보장되지 않아서(지연되거나 건너뜀), 항상 켜져 있는 aiserver의 cron이 GitHub에 실행을 요청합니다(`workflow_dispatch`).
+GitHub은 이런 요청은 바로 실행합니다. 워크플로 안의 `schedule`은 예비용으로 남겨 두었습니다.
+
+| 시각 (KST) | 명령 | 하는 일 |
+|---|---|---|
+| 화~토 09:30 | `scripts/trigger-workflow.sh full` | 종가 갱신, 데이터 커밋, 배포 |
+| 월~금 + 토 오전, 10분마다 | `scripts/trigger-workflow.sh live` | 오늘 실시간 값만 받아 배포 |
+
+토큰은 `~/.config/fin_dashboard/github_token`(권한 600)에 둡니다. GitHub fine-grained token이고, 이 저장소만, **Actions: Read and write** 권한만 줍니다.
+토큰이 제대로 동작하는지는 `scripts/trigger-workflow.sh check`로 확인합니다. 실행 기록은 `~/.local/state/fin_dashboard/trigger.log`에 남습니다.

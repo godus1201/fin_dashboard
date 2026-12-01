@@ -14,7 +14,7 @@ const VIZ_SOURCES = {           // which raw series each chart depends on (for s
 const CARD_SOURCES = { dxy: ['dxy'], usdkrw: ['usdkrw'], gold: ['gold'], silver: ['silver'], gold_silver_ratio: ['gold', 'silver'], fng: ['fng'] };
 const SERIES_VAR = { dxy: '--series-dxy', usdkrw: '--series-usdkrw', gold: '--series-gold', silver: '--series-silver', gold_silver_ratio: '--series-ratio', fng: '--series-fng' };
 
-const state = { base: null, live: null, payload: null, table: null, crises: [], dxyN: 200, goldM: 200, ratioK: 200, mode: 'pct', zoom: { start: 0, end: 100 } };
+const state = { base: null, live: null, payload: null, table: null, crises: [], dxyN: 20, goldM: 20, ratioK: 200, mode: 'pct', zoom: { start: 0, end: 100 } };
 const charts = {};
 const options = {};   // last option built per chart (knows which y axes are log scale)
 
@@ -40,7 +40,7 @@ function buildOption(id, theme) {
   const t = state.table;
   const opts = { dxyN: state.dxyN, goldM: state.goldM };
   switch (id) {
-    case 'viz1': return viz1(t, theme);
+    case 'viz1': return viz1(t, opts, theme);
     case 'viz2': return viz2(t, { ...opts, mode: state.mode }, theme);
     case 'viz3': return viz3(t, theme);
     case 'viz4': return viz4(t, { ratioK: state.ratioK }, theme);
@@ -160,7 +160,9 @@ function liveTime() {
   return new Date(state.payload.live.as_of).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit' });
 }
 
-const fetchLive = () => fetch('data/live.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+// GitHub Pages caches files for 10 minutes; a unique query string always gets the latest deploy.
+const fresh = (path) => fetch(`${path}?t=${Date.now()}`, { cache: 'no-store' });
+const fetchLive = () => fresh('data/live.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
 function recompute() {
   const t0 = performance.now();
@@ -231,7 +233,7 @@ function downloadCsv() {
 async function main() {
   try {
     if (!echarts) throw new Error('차트 라이브러리(ECharts)를 불러오지 못했습니다.');
-    const res = await fetch('data/dashboard.json', { cache: 'no-cache' });
+    const res = await fresh('data/dashboard.json');
     if (!res.ok) throw new Error(`데이터 파일을 불러오지 못했습니다 (HTTP ${res.status}).`);
     state.base = await res.json();
     state.live = await fetchLive();   // optional: today's intraday snapshot
@@ -252,8 +254,8 @@ async function main() {
   renderTable();
   renderCrisisCaption();
 
-  bindWindowInput('dxyN', 'dxyN', () => onWindowChange(['viz2']));
-  bindWindowInput('goldM', 'goldM', () => onWindowChange(['viz2']));
+  bindWindowInput('dxyN', 'dxyN', () => onWindowChange(['viz1', 'viz2']));   // chart 1 shows the same MAs
+  bindWindowInput('goldM', 'goldM', () => onWindowChange(['viz1', 'viz2']));
   bindWindowInput('ratioK', 'ratioK', () => onWindowChange(['viz4']));
   for (const b of document.querySelectorAll('[data-range]')) b.addEventListener('click', () => applyRange(b.dataset.range));
   for (const b of document.querySelectorAll('[data-mode]')) {

@@ -241,13 +241,16 @@ const zeroLine = (theme) => ({
 
 // ---- the six visualisations ------------------------------------------------
 
-export function viz1(table, theme = LIGHT) {
+/** Chart 1 draws the moving averages whose lengths are entered above chart 2. */
+export function viz1(table, { dxyN, goldM }, theme = LIGHT) {
   const c = theme.series;
   return buildPanels(table, [{
     axes: [{ title: '달러인덱스 (로그)', color: c.dxy, log: true }, { title: '금 (USD/oz, 로그)', color: c.gold, log: true }],
     lines: [
       line('dxy', '달러인덱스', c.dxy, { filled: 'dxy' }),
+      line(`dxy_ma_${dxyN}`, `달러인덱스 ${dxyN}일 이평선`, c.dxy, { style: 'dashed' }),
       line('gold', '금', c.gold, { filled: 'gold', digits: 1, axis: 1 }),
+      line(`gold_ma_${goldM}`, `금 ${goldM}일 이평선`, c.gold, { style: 'dashed', digits: 1, axis: 1 }),
     ],
   }], theme);
 }

@@ -27,11 +27,14 @@ const dual = (o) => {
 };
 const onRight = (o) => o.series.filter((s) => s.yAxisIndex === 1).map((s) => s.name);
 
-test('viz1: DXY on the left axis, gold on the right axis of one plot', () => {
-  const o = viz1(t);
+test('viz1: DXY on the left axis, gold on the right axis, each with its MA from chart 2', () => {
+  const o = viz1(t, opts);
   dual(o);
-  assert.deepEqual(o.series.map((s) => s.name), ['달러인덱스', '금']);
-  assert.deepEqual(onRight(o), ['금']);
+  assert.deepEqual(o.series.map((s) => s.name), ['달러인덱스', '달러인덱스 200일 이평선', '금', '금 50일 이평선']);
+  assert.deepEqual(onRight(o), ['금', '금 50일 이평선']);
+  assert.equal(o.series[1].lineStyle.type, 'dashed');
+  assert.equal(o.series[1].lineStyle.color, LIGHT.series.dxy);
+  assert.deepEqual(o.series[3].data, t.columns.gold_ma_50.map((v) => Math.log10(v)));
 });
 
 test('viz2: DXY gap left, gold gap right, both modes, zero aligned in the middle', () => {
@@ -112,7 +115,7 @@ test('summaryCards change uses previous valid value', () => {
 
 test('all charts share one height so cards line up', () => {
   const h = chartHeight(viz5(t));
-  for (const o of [viz1(t), viz2(t, { ...opts, mode: 'pct' }), viz3(t), viz4(t, { ratioK: 20 }), viz6(t, { crises: [] })]) assert.equal(chartHeight(o), h);
+  for (const o of [viz1(t, opts), viz2(t, { ...opts, mode: 'pct' }), viz3(t), viz4(t, { ratioK: 20 }), viz6(t, { crises: [] })]) assert.equal(chartHeight(o), h);
 });
 
 test('summaryCards skip forward-filled values', () => {
@@ -135,10 +138,10 @@ const log10 = (a) => a.map((v) => (v > 0 ? Math.log10(v) : null));
 const isLogAxis = (a) => a.type === 'value' && Array.isArray(a.axisLabel.customValues);
 
 test('viz1: both axes are log scale and lines carry log10 values', () => {
-  const o = viz1(t);
+  const o = viz1(t, opts);
   assert.ok(axes(o).every(isLogAxis));
   assert.deepEqual(o.series[0].data, log10(t.columns.dxy));
-  assert.deepEqual(o.series[1].data, log10(t.columns.gold));
+  assert.deepEqual(o.series[2].data, log10(t.columns.gold));
   assert.equal(axes(o)[0].axisLabel.formatter(2), '100');
 });
 
@@ -157,15 +160,15 @@ test('viz6: only the S&P 500 axis is log scale', () => {
 });
 
 test('log axes re-tick for the zoomed range', () => {
-  const o = viz1(t);
-  const upd = logAxisTicks(o, t, 1, 2);            // dxy 101..102, gold 2010..2020
+  const o = viz1(t, opts);
+  const upd = logAxisTicks(o, t, 1, 2);            // left axis: dxy 101..102 and its MA 99.5..100
   assert.equal(upd.length, 2);
   assert.ok(upd[0].axisLabel.customValues.length >= 2);
-  assert.ok(upd[0].axisLabel.customValues.every((v) => v >= Math.log10(101) - 1e-9 && v <= Math.log10(102) + 1e-9));
+  assert.ok(upd[0].axisLabel.customValues.every((v) => v >= Math.log10(99.5) - 1e-9 && v <= Math.log10(102) + 1e-9));
 });
 
 test('tooltip shows real values on log axes', () => {
-  const o = viz1(t);
+  const o = viz1(t, opts);
   const html = o.tooltip.formatter([{ dataIndex: 1, seriesName: '달러인덱스', value: Math.log10(101), color: '#000' }]);
   assert.match(html, /101\.00/);
 });

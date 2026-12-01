@@ -169,3 +169,17 @@ test('tooltip shows real values on log axes', () => {
   const html = o.tooltip.formatter([{ dataIndex: 1, seriesName: '달러인덱스', value: Math.log10(101), color: '#000' }]);
   assert.match(html, /101\.00/);
 });
+
+test('live row: tooltip and cards say it is real-time, S&P marked as estimate', () => {
+  const tl = { ...t, live: { index: 2, date: '2024-01-04', as_of: '2024-01-04T17:00:00+09:00', estimated: ['spx'] } };
+  const o = viz6(tl, { crises: [] });
+  const html = o.tooltip.formatter([
+    { dataIndex: 2, seriesName: 'Fear & Greed', value: 80, color: '#000' },
+    { dataIndex: 2, seriesName: 'S&P 500', value: Math.log10(4800), color: '#000' },
+  ]);
+  assert.match(html, /실시간/);
+  assert.match(html, /선물 기준 추정/);
+  const dxy = summaryCards(tl).find((c) => c.key === 'dxy');
+  assert.equal(dxy.live, true);
+  assert.equal(summaryCards(t).find((c) => c.key === 'dxy').live, false);
+});

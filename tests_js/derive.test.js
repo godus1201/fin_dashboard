@@ -60,3 +60,43 @@ test('a gap inside the warm-up does not blank the long MA in the window', () => 
   assert.equal(t.columns.dxy_gap_200[5], null);                    // no gap without a value
   assert.notEqual(t.columns.dxy_ma_200[6], null);                  // MA carries on after the hole
 });
+
+import { mergeLive } from '../site/js/derive.js';
+
+const LIVE = {
+  as_of: '2026-12-01T17:00:00+09:00', date: '2026-12-01', estimated: ['spx'], errors: [],
+  values: { dxy: 104.3, usdkrw: 1325, gold: 3674, silver: 44, fng: 29, spx: 7363 },
+};
+
+function smallPayload() {
+  const p = payload(5, 3);
+  p.dates = ['2026-11-20', '2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-30'];
+  p.window = { start: '2026-11-26', end: '2026-11-30' };
+  return p;
+}
+
+test('mergeLive appends today as a provisional last row', () => {
+  const p = smallPayload();
+  const m = mergeLive(p, LIVE);
+  assert.equal(m.dates.at(-1), '2026-12-01');
+  assert.equal(m.window.end, '2026-12-01');
+  assert.equal(m.series.dxy.at(-1), 104.3);
+  assert.equal(m.series.spx.at(-1), 7363);
+  assert.equal(m.filled.dxy.at(-1), 0);
+  assert.equal(m.fng_source.at(-1), 'live');
+  assert.deepEqual(m.live, { date: '2026-12-01', as_of: LIVE.as_of, estimated: ['spx'] });
+  assert.equal(p.dates.length, 8);                                   // input untouched
+  const t = deriveTable(m, { dxyN: 2, goldM: 2, ratioK: 2 });
+  assert.equal(t.live.index, t.dates.length - 1);
+  assert.equal(t.columns.dxy_ma_2.at(-1), (p.series.dxy.at(-1) + 104.3) / 2);
+});
+
+test('mergeLive ignores missing, stale or non-trading snapshots', () => {
+  const p = smallPayload();
+  for (const live of [null, { ...LIVE, date: null }, { ...LIVE, date: '2026-11-30' }]) {
+    const m = mergeLive(p, live);
+    assert.equal(m.dates.length, 8);
+    assert.equal(m.live, null);
+    assert.equal(deriveTable(m, { dxyN: 2, goldM: 2 }).live, null);
+  }
+});

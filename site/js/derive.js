@@ -42,5 +42,26 @@ export function deriveTable(payload, { dxyN, goldM, ratioK = 200 }) {
   const cut = (arr) => arr.slice(from, to);
   const columns = Object.fromEntries(Object.entries(full).map(([k, v]) => [k, cut(v)]));
   const filled = Object.fromEntries(Object.entries(payload.filled).map(([k, v]) => [k, cut(v)]));
-  return { dates: cut(payload.dates), columns, filled };
+  const dates = cut(payload.dates);
+  const live = payload.live ? { ...payload.live, index: dates.indexOf(payload.live.date) } : null;
+  return { dates, columns, filled, live };
+}
+
+/**
+ * Append the intraday snapshot (site/data/live.json) as a provisional last row.
+ * Only a snapshot dated after the last closed day is used; otherwise the payload
+ * comes back unchanged with live = null.
+ */
+export function mergeLive(payload, live) {
+  if (!live || !live.date || live.date <= payload.window.end) return { ...payload, live: null };
+  const keys = Object.keys(payload.series);
+  return {
+    ...payload,
+    dates: [...payload.dates, live.date],
+    window: { ...payload.window, end: live.date },
+    series: Object.fromEntries(keys.map((k) => [k, [...payload.series[k], live.values?.[k] ?? null]])),
+    filled: Object.fromEntries(Object.entries(payload.filled).map(([k, v]) => [k, [...v, 0]])),
+    fng_source: [...payload.fng_source, 'live'],
+    live: { date: live.date, as_of: live.as_of, estimated: live.estimated ?? [] },
+  };
 }

@@ -1,4 +1,4 @@
-import { deriveTable } from './derive.js';
+import { deriveTable, mergeLive } from './derive.js';
 import { toCsv } from './csv.js';
 import { parseWindowInput } from './indicators.js';
 import {
@@ -14,7 +14,7 @@ const VIZ_SOURCES = {           // which raw series each chart depends on (for s
 const CARD_SOURCES = { dxy: ['dxy'], usdkrw: ['usdkrw'], gold: ['gold'], silver: ['silver'], gold_silver_ratio: ['gold', 'silver'], fng: ['fng'] };
 const SERIES_VAR = { dxy: '--series-dxy', usdkrw: '--series-usdkrw', gold: '--series-gold', silver: '--series-silver', gold_silver_ratio: '--series-ratio', fng: '--series-fng' };
 
-const state = { payload: null, table: null, crises: [], dxyN: 200, goldM: 200, ratioK: 200, mode: 'pct', zoom: { start: 0, end: 100 } };
+const state = { base: null, live: null, payload: null, table: null, crises: [], dxyN: 200, goldM: 200, ratioK: 200, mode: 'pct', zoom: { start: 0, end: 100 } };
 const charts = {};
 const options = {};   // last option built per chart (knows which y axes are log scale)
 
@@ -107,11 +107,14 @@ function renderCards() {
     if (c.key === 'fng') value.append(el('small', { textContent: fngRating(c.value) }));
     else if (c.unit) value.append(el('small', { textContent: c.unit }));
     const sign = c.change > 0 ? '+' : c.change < 0 ? '−' : '';
-    const delta = c.change === null ? '전일 대비 –'
-      : `전일 대비 ${sign}${formatNumber(Math.abs(c.change), c.digits)} (${sign}${formatNumber(Math.abs(c.changePct), 2)}%)`;
-    box.append(el('div', { className: 'tile' }, label, value,
+    const base = c.live ? '전일 종가 대비' : '전일 대비';
+    const delta = c.change === null ? `${base} –`
+      : `${base} ${sign}${formatNumber(Math.abs(c.change), c.digits)} (${sign}${formatNumber(Math.abs(c.changePct), 2)}%)`;
+    const estimated = c.live && state.table.live.estimated.includes(c.key) ? ' · 선물 기준 추정' : '';
+    const when = c.live ? `실시간 · ${liveTime()} 기준${estimated}` : c.date ? `기준일 ${c.date}` : '';
+    box.append(el('div', { className: `tile${c.live ? ' live' : ''}` }, label, value,
       el('div', { className: 'delta', textContent: delta }),
-      el('div', { className: 'date', textContent: c.date ? `기준일 ${c.date}` : '' })));
+      el('div', { className: 'date', textContent: when })));
   }
 }
 
@@ -135,7 +138,8 @@ function renderTable() {
   const head = el('tr', {}, el('th', { textContent: '날짜', scope: 'col' }), ...cols.map(([, h]) => el('th', { textContent: h, scope: 'col' })));
   const rows = [];
   for (let i = t.dates.length - 1; i >= Math.max(0, t.dates.length - 30); i--) {
-    rows.push(el('tr', {}, el('td', { textContent: t.dates[i] }), ...cols.map(([k, , d]) => {
+    const isLive = t.live && i === t.live.index;
+    rows.push(el('tr', {}, el('td', { textContent: isLive ? `${t.dates[i]} (실시간)` : t.dates[i] }), ...cols.map(([k, , d]) => {
       const filled = t.filled[k]?.[i] === 1;
       return el('td', { textContent: formatNumber(t.columns[k][i], d) + (filled ? ' *' : ''), className: filled ? 'filled' : '' });
     })));
@@ -146,13 +150,21 @@ function renderTable() {
 function renderMeta() {
   const p = state.payload;
   const generated = new Date(p.generated_at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' });
-  $('#asof').textContent = `기간 ${p.window.start} ~ ${p.window.end} · 최종 갱신 ${generated} (한국시간)`;
+  const live = p.live ? ` · ${p.live.date} 값은 실시간 시세(${liveTime()} 기준, 약 30분마다 갱신)` : '';
+  $('#asof').textContent = `기간 ${p.window.start} ~ ${p.window.end} · 종가 데이터 갱신 ${generated} (한국시간)${live}`;
   const names = { spx: 'S&P 500' };
   $('#sources').replaceChildren(...Object.entries(p.sources).map(([k, s]) => el('li', { textContent: `${META[k]?.label ?? names[k] ?? k}: ${s}` })));
 }
 
+function liveTime() {
+  return new Date(state.payload.live.as_of).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit' });
+}
+
+const fetchLive = () => fetch('data/live.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+
 function recompute() {
   const t0 = performance.now();
+  state.payload = mergeLive(state.base, state.live);
   state.table = deriveTable(state.payload, { dxyN: state.dxyN, goldM: state.goldM, ratioK: state.ratioK });
   return t0;
 }
@@ -221,7 +233,8 @@ async function main() {
     if (!echarts) throw new Error('차트 라이브러리(ECharts)를 불러오지 못했습니다.');
     const res = await fetch('data/dashboard.json', { cache: 'no-cache' });
     if (!res.ok) throw new Error(`데이터 파일을 불러오지 못했습니다 (HTTP ${res.status}).`);
-    state.payload = await res.json();
+    state.base = await res.json();
+    state.live = await fetchLive();   // optional: today's intraday snapshot
     // crisis periods are optional: the chart still renders without them
     state.crises = await fetch('data/crises.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
   } catch (e) {
@@ -252,6 +265,17 @@ async function main() {
   }
   $('#csv').addEventListener('click', downloadCsv);
   window.addEventListener('resize', () => Object.values(charts).forEach((c) => c.resize()));
+  // The snapshot is redeployed about every 30 minutes; pick it up while the page stays open.
+  setInterval(async () => {
+    const live = await fetchLive();
+    if (!live || live.as_of === state.live?.as_of) return;
+    state.live = live;
+    recompute();
+    renderMeta();
+    renderCards();
+    renderCharts();
+    renderTable();
+  }, 10 * 60 * 1000);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { renderCards(); renderCharts(); });
 }
 

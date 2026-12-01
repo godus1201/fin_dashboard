@@ -40,3 +40,22 @@ def fetch_cnn_fng(start: str, timeout: float = 30) -> pd.Series:
     if series.empty:
         raise FetchError("CNN returned no usable data points")
     return series
+
+
+def parse_cnn_current(payload: dict) -> float:
+    return float(payload["fear_and_greed"]["score"])
+
+
+def fetch_cnn_current(timeout: float = 30) -> float:
+    """Current (intraday) Fear & Greed score."""
+    start = (dt.datetime.now(dt.UTC).date() - dt.timedelta(days=7)).isoformat()
+    try:
+        resp = requests.get(CNN_URL.format(start=start), headers=CNN_HEADERS, timeout=timeout)
+    except requests.RequestException as e:
+        raise FetchError(f"CNN request failed: {e!r}") from e
+    if resp.status_code != 200:
+        raise FetchError(f"CNN HTTP {resp.status_code}: {resp.text[:200]}")
+    try:
+        return parse_cnn_current(resp.json())
+    except (ValueError, KeyError, TypeError) as e:
+        raise FetchError(f"CNN payload unusable: {e!r}") from e

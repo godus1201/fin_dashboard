@@ -221,6 +221,10 @@ function tooltipHtml(params, table, lookup, theme) {
     const notes = [];
     if (l.filled && table.filled[l.filled]?.[i] === 1) notes.push('직전값');
     if (l.key === 'fng' && table.columns.fng_source?.[i] === 'archive') notes.push('아카이브');
+    if (table.live && i === table.live.index) {
+      notes.push('실시간');
+      if (table.live.estimated.includes(l.key)) notes.push('선물 기준 추정');
+    }
     if (l.key === 'fng' && p.value !== null && p.value !== undefined) notes.push(fngRating(p.value));
     const dash = l.style === 'dashed' ? '4 3' : l.style === 'dotted' ? '1.5 2.5' : '';
     const key = `<svg width="16" height="8" aria-hidden="true"><line x1="0" y1="4" x2="16" y2="4" stroke="${esc(l.color ?? p.color)}" stroke-width="2"${dash ? ` stroke-dasharray="${dash}"` : ''}/></svg>`;
@@ -374,6 +378,7 @@ export function summaryCards(table) {
     const value = last >= 0 ? col[last] : null;
     const change = last >= 0 && prev >= 0 ? col[last] - col[prev] : null;
     const changePct = change !== null && col[prev] !== 0 ? (change / col[prev]) * 100 : null;
-    return { key, label: meta.label, digits: meta.digits, unit: meta.unit ?? '', value, change, changePct, date: last >= 0 ? table.dates[last] : null };
+    const live = Boolean(table.live) && last === table.live.index;
+    return { key, label: meta.label, digits: meta.digits, unit: meta.unit ?? '', value, change, changePct, date: last >= 0 ? table.dates[last] : null, live };
   });
 }

@@ -71,3 +71,8 @@ def test_fetch_cnn_raises_when_no_usable_points(monkeypatch):
     monkeypatch.setattr(fetch_cnn.requests, "get", lambda *a, **k: _Resp(200, json.dumps(early_only)))
     with pytest.raises(FetchError):
         fetch_cnn_fng("2024-01-01")
+
+
+def test_parse_cnn_current_score():
+    from pipeline.fetch_cnn import parse_cnn_current
+    assert parse_cnn_current(SAMPLE) == pytest.approx(SAMPLE["fear_and_greed"]["score"])

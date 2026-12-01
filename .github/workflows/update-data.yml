@@ -1,0 +1,74 @@
+name: update-data
+
+on:
+  schedule:
+    - cron: "30 22 * * 0-4"   # 22:30 UTC Sun–Thu = 07:30 KST Mon–Fri
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Install Python deps and fdr CLI
+        run: |
+          uv sync
+          uv tool install finance-datareader
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Build dashboard data
+        run: uv run python -m pipeline.build
+
+      - name: Python tests
+        run: uv run pytest -q
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: JS tests
+        run: npm test
+
+      - name: Commit data
+        run: |
+          if git diff --quiet -- data site/data && [ -z "$(git ls-files --others --exclude-standard data site/data)" ]; then
+            echo "No data changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data site/data
+          git commit -m "data: update $(TZ=Asia/Seoul date +%F)"
+          git push
+
+  deploy:
+    needs: update
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main          # include the data commit made by the update job
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

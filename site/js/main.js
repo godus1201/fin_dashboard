@@ -14,7 +14,8 @@ const VIZ_SOURCES = {           // which raw series each chart depends on (for s
 const CARD_SOURCES = { dxy: ['dxy'], usdkrw: ['usdkrw'], gold: ['gold'], silver: ['silver'], gold_silver_ratio: ['gold', 'silver'], fng: ['fng'] };
 const SERIES_VAR = { dxy: '--series-dxy', usdkrw: '--series-usdkrw', gold: '--series-gold', silver: '--series-silver', gold_silver_ratio: '--series-ratio', fng: '--series-fng' };
 
-const state = { base: null, live: null, payload: null, table: null, crises: [], dxyN: 20, goldM: 20, ratioK: 200, mode: 'pct', zoom: { start: 0, end: 100 } };
+const state = { base: null, live: null, payload: null, table: null, crises: [], dxyN: 20, goldM: 20, ratioK: 100, mode: 'pct', zoom: { start: 0, end: 100 } };
+const DEFAULT_RANGE = '1';   // 1Y
 const charts = {};
 const options = {};   // last option built per chart (knows which y axes are log scale)
 
@@ -175,16 +176,18 @@ function markRange(range) {
   for (const b of document.querySelectorAll('[data-range]')) b.setAttribute('aria-pressed', String(b.dataset.range === range));
 }
 
-function applyRange(range) {
+function rangeStart(range) {
   const dates = state.table.dates;
-  let start = 0;
-  if (range !== 'all') {
-    const last = new Date(dates[dates.length - 1]);
-    last.setFullYear(last.getFullYear() - Number(range));
-    const cutoff = last.toISOString().slice(0, 10);
-    const idx = dates.findIndex((d) => d >= cutoff);
-    start = (Math.max(0, idx) / (dates.length - 1)) * 100;
-  }
+  if (range === 'all') return 0;
+  const last = new Date(dates[dates.length - 1]);
+  last.setFullYear(last.getFullYear() - Number(range));
+  const cutoff = last.toISOString().slice(0, 10);
+  const idx = dates.findIndex((d) => d >= cutoff);
+  return (Math.max(0, idx) / (dates.length - 1)) * 100;
+}
+
+function applyRange(range) {
+  const start = rangeStart(range);
   state.zoom = { start, end: 100 };
   for (const c of Object.values(charts)) c.dispatchAction({ type: 'dataZoom', start, end: 100 });
   markRange(range);
@@ -250,6 +253,8 @@ async function main() {
   renderMeta();
   renderCards();
   renderBadges();
+  state.zoom = { start: rangeStart(DEFAULT_RANGE), end: 100 };   // open on the last year
+  markRange(DEFAULT_RANGE);
   renderCharts();
   renderTable();
   renderCrisisCaption();

@@ -20,10 +20,10 @@
 
     <section class="controls" aria-label="표시 설정">
       <div class="segmented" role="group" aria-label="기간">
-        <button type="button" data-range="1">1Y</button>
+        <button type="button" data-range="1" aria-pressed="true">1Y</button>
         <button type="button" data-range="3">3Y</button>
         <button type="button" data-range="5">5Y</button>
-        <button type="button" data-range="all" aria-pressed="true">전체</button>
+        <button type="button" data-range="all">전체</button>
       </div>
       <button type="button" id="csv" class="button">CSV 다운로드</button>
     </section>
@@ -68,7 +68,7 @@
         <div class="chart-controls">
           <label class="field">
             <span>금은비 이평선</span>
-            <span class="input-wrap"><input id="ratioK" inputmode="numeric" value="200" aria-describedby="ratioK-err"><span class="suffix">일</span></span>
+            <span class="input-wrap"><input id="ratioK" inputmode="numeric" value="100" aria-describedby="ratioK-err"><span class="suffix">일</span></span>
             <span class="error" id="ratioK-err" aria-live="polite"></span>
           </label>
         </div>
@@ -93,9 +93,6 @@
     <footer class="page-footer">
       <h2>데이터 출처</h2>
       <ul id="sources"></ul>
-      <p class="note">차트 확대: 드래그로 이동, Ctrl + 휠로 확대·축소. "(직전값)"은 휴장 등으로 값이 없어 직전 영업일 값을 쓴 날(최대 3영업일)입니다.
-        원/달러는 Yahoo FX 값을 뉴욕 종가 기준일로 맞췄습니다. Fear &amp; Greed 가로선은 25·45·55·75(공포/중립/탐욕 구간 경계)입니다.
-        위기 구간 목록은 <code>site/data/crises.json</code>에서 고칠 수 있습니다. 투자 조언이 아닙니다.</p>
     </footer>
   </div>
 </body>

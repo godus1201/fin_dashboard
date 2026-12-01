@@ -84,7 +84,8 @@ test('mergeLive appends today as a provisional last row', () => {
   assert.equal(m.series.spx.at(-1), 7363);
   assert.equal(m.filled.dxy.at(-1), 0);
   assert.equal(m.fng_source.at(-1), 'live');
-  assert.deepEqual(m.live, { date: '2026-12-01', as_of: LIVE.as_of, estimated: ['spx'] });
+  assert.deepEqual(m.live, { date: '2026-12-01', as_of: LIVE.as_of, estimated: ['spx'], closed: false });
+  assert.equal(mergeLive(p, { ...LIVE, closed: true }).live.closed, true);
   assert.equal(p.dates.length, 8);                                   // input untouched
   const t = deriveTable(m, { dxyN: 2, goldM: 2, ratioK: 2 });
   assert.equal(t.live.index, t.dates.length - 1);

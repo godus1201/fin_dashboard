@@ -47,6 +47,7 @@ def test_build_live_before_us_cash_open():
     assert v["usdkrw"] == 1325.03 and v["fng"] == 29.06
     assert v["spx"] == pytest.approx(7344.73 * 7371.25 / 7351.0)        # futures-implied
     assert live["estimated"] == ["spx"] and live["errors"] == []
+    assert live["closed"] is False
 
 
 def test_build_live_uses_cash_index_when_open():
@@ -67,6 +68,7 @@ def test_after_close_falls_back_to_session_that_just_closed():
     assert v["dxy"] == 104.27 and v["gold"] == 3674.6 and v["silver"] == 44.07
     assert v["spx"] == 7404.2 and live["estimated"] == []
     assert v["usdkrw"] == 1328.36                                       # latest FX price, as before
+    assert live["closed"] is True                                       # page labels it 마감, not 실시간
 
 
 def test_session_without_bar_uses_latest_earlier_bar():

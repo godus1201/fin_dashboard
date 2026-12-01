@@ -222,7 +222,7 @@ function tooltipHtml(params, table, lookup, theme) {
     if (l.filled && table.filled[l.filled]?.[i] === 1) notes.push('직전값');
     if (l.key === 'fng' && table.columns.fng_source?.[i] === 'archive') notes.push('아카이브');
     if (table.live && i === table.live.index) {
-      notes.push('실시간');
+      notes.push(table.live.closed ? '마감' : '실시간');
       if (table.live.estimated.includes(l.key)) notes.push('선물 기준 추정');
     }
     if (l.key === 'fng' && p.value !== null && p.value !== undefined) notes.push(fngRating(p.value));

@@ -5,7 +5,8 @@ The page appends it as a provisional last row after the daily (closed) data.
 
 Between a session's close (17:00 New York) and the next daily run (09:30 KST) the daily data
 does not have the session that just closed yet, and Yahoo has no bar for the next session.
-The snapshot then uses the latest DXY bar so that session still shows up.
+The snapshot then uses the latest DXY bar so that session still shows up, with closed = true
+so the page labels it 마감 instead of 실시간.
 """
 import json
 import logging
@@ -109,6 +110,7 @@ def build_live(now_utc: datetime, fetchers: LiveFetchers | None = None) -> dict:
     return {
         "as_of": now_utc.astimezone(KST).isoformat(timespec="seconds"),
         "date": bar_day.isoformat() if bar_day else None,
+        "closed": bar_day is not None and bar_day < session,
         "values": {k: (round(v, 4) if v is not None else None) for k, v in values.items()},
         "estimated": estimated,
         "errors": errors,

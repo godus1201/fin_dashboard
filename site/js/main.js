@@ -112,7 +112,7 @@ function renderCards() {
     const delta = c.change === null ? `${base} –`
       : `${base} ${sign}${formatNumber(Math.abs(c.change), c.digits)} (${sign}${formatNumber(Math.abs(c.changePct), 2)}%)`;
     const estimated = c.live && state.table.live.estimated.includes(c.key) ? ' · 선물 기준 추정' : '';
-    const when = c.live ? `실시간 · ${liveTime()} 기준${estimated}` : c.date ? `기준일 ${c.date}` : '';
+    const when = c.live ? `${liveLabel()} · ${liveTime()} 기준${estimated}` : c.date ? `기준일 ${c.date}` : '';
     box.append(el('div', { className: `tile${c.live ? ' live' : ''}` }, label, value,
       el('div', { className: 'delta', textContent: delta }),
       el('div', { className: 'date', textContent: when })));
@@ -140,7 +140,7 @@ function renderTable() {
   const rows = [];
   for (let i = t.dates.length - 1; i >= Math.max(0, t.dates.length - 30); i--) {
     const isLive = t.live && i === t.live.index;
-    rows.push(el('tr', {}, el('td', { textContent: isLive ? `${t.dates[i]} (실시간)` : t.dates[i] }), ...cols.map(([k, , d]) => {
+    rows.push(el('tr', {}, el('td', { textContent: isLive ? `${t.dates[i]} (${liveLabel()})` : t.dates[i] }), ...cols.map(([k, , d]) => {
       const filled = t.filled[k]?.[i] === 1;
       return el('td', { textContent: formatNumber(t.columns[k][i], d) + (filled ? ' *' : ''), className: filled ? 'filled' : '' });
     })));
@@ -151,10 +151,17 @@ function renderTable() {
 function renderMeta() {
   const p = state.payload;
   const generated = new Date(p.generated_at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' });
-  const live = p.live ? ` · ${p.live.date} 값은 실시간 시세(${liveTime()} 기준, 평일 약 10분마다 갱신)` : '';
+  const live = !p.live ? ''
+    : p.live.closed ? ` · ${p.live.date} 값은 마감 시세(${liveTime()} 기준, 종가 데이터 반영 전)`
+    : ` · ${p.live.date} 값은 실시간 시세(${liveTime()} 기준, 평일 약 10분마다 갱신)`;
   $('#asof').textContent = `기간 ${p.window.start} ~ ${p.window.end} · 종가 데이터 갱신 ${generated} (한국시간)${live}`;
   const names = { spx: 'S&P 500' };
   $('#sources').replaceChildren(...Object.entries(p.sources).map(([k, s]) => el('li', { textContent: `${META[k]?.label ?? names[k] ?? k}: ${s}` })));
+}
+
+// A snapshot of the session that just closed (before the daily run adds it) is 마감, not 실시간.
+function liveLabel() {
+  return state.payload.live.closed ? '마감' : '실시간';
 }
 
 function liveTime() {

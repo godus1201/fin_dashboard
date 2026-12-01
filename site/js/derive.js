@@ -62,6 +62,6 @@ export function mergeLive(payload, live) {
     series: Object.fromEntries(keys.map((k) => [k, [...payload.series[k], live.values?.[k] ?? null]])),
     filled: Object.fromEntries(Object.entries(payload.filled).map(([k, v]) => [k, [...v, 0]])),
     fng_source: [...payload.fng_source, 'live'],
-    live: { date: live.date, as_of: live.as_of, estimated: live.estimated ?? [] },
+    live: { date: live.date, as_of: live.as_of, estimated: live.estimated ?? [], closed: Boolean(live.closed) },
   };
 }

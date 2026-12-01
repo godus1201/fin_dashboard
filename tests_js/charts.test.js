@@ -187,6 +187,13 @@ test('live row: tooltip and cards say it is real-time, S&P marked as estimate', 
   assert.equal(summaryCards(t).find((c) => c.key === 'dxy').live, false);
 });
 
+test('live row of a session that already closed: tooltip says 마감, not 실시간', () => {
+  const tl = { ...t, live: { index: 2, date: '2024-01-04', as_of: '2024-01-05T08:40:00+09:00', estimated: [], closed: true } };
+  const html = viz6(tl, { crises: [] }).tooltip.formatter([{ dataIndex: 2, seriesName: 'Fear & Greed', value: 80, color: '#000' }]);
+  assert.match(html, /마감/);
+  assert.doesNotMatch(html, /실시간/);
+});
+
 test('y axes have no axis line or ticks (only labels and grid)', () => {
   for (const o of [viz1(t, opts), viz2(t, { ...opts, mode: 'pct' }), viz3(t), viz4(t, { ratioK: 20 }), viz5(t), viz6(t, { crises: [] })]) {
     for (const a of axes(o)) {

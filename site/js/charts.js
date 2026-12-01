@@ -1,7 +1,7 @@
 // ECharts option builders. Pure functions of the derived table (see derive.js),
 // so they can be unit-tested without a DOM.
 // Charts 1, 2, 3 and 6 put two measures on one plot with a left and a right y axis
-// (the user asked for this explicitly); each axis line is drawn in its series' colour.
+// (the user asked for this explicitly). Y axes show labels only, no axis line.
 
 export const LIGHT = {
   surface: '#ffffff', ink: '#191919', ink2: '#666666', grid: '#e7e7e7', axis: '#c2c2c2',
@@ -166,8 +166,8 @@ function buildPanels(table, panels, theme, { markLines = {} } = {}) {
         name: a.title, nameLocation: 'end',
         nameTextStyle: { color: theme.ink2, align: right ? 'right' : 'left', padding: right ? [0, -56, 4, 0] : [0, 0, 4, -56] },
         axisLabel: { color: theme.ink2, ...(log ? { ...log.axisLabel, formatter: (v) => formatTick(10 ** v) } : {}) },
-        ...(log ? { axisTick: { show: true, length: 3, lineStyle: { color: theme.axis }, ...log.axisTick } } : {}),
-        axisLine: dualAxis ? { show: true, lineStyle: { color: a.color, width: 2 } } : { show: false },
+        axisTick: { show: false, ...(log ? log.axisTick : {}) },
+        axisLine: { show: false },
         splitLine: { show: !right, lineStyle: { color: theme.grid, type: 'solid', width: 1 } },
         ...(a.range ?? {}),
       });

@@ -186,3 +186,12 @@ test('live row: tooltip and cards say it is real-time, S&P marked as estimate', 
   assert.equal(dxy.live, true);
   assert.equal(summaryCards(t).find((c) => c.key === 'dxy').live, false);
 });
+
+test('y axes have no axis line or ticks (only labels and grid)', () => {
+  for (const o of [viz1(t, opts), viz2(t, { ...opts, mode: 'pct' }), viz3(t), viz4(t, { ratioK: 20 }), viz5(t), viz6(t, { crises: [] })]) {
+    for (const a of axes(o)) {
+      assert.equal(a.axisLine.show, false);
+      assert.notEqual(a.axisTick?.show, true);
+    }
+  }
+});

@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: "30 0 * * 2-6"    # 00:30 UTC Tue–Sat = 09:30 KST, after each US Mon–Fri session
   workflow_dispatch:
+  push:                       # deploy right after code changes are pushed
+    branches: [main]
+    paths-ignore:
+      - "data/**"
+      - "site/data/**"
+      - "**.md"
 
 permissions:
   contents: write

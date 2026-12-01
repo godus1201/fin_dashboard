@@ -2,7 +2,7 @@ import { deriveTable } from './derive.js';
 import { toCsv } from './csv.js';
 import { parseWindowInput } from './indicators.js';
 import {
-  LIGHT, META, viz1, viz2, viz3, viz4, viz5, viz6, summaryCards, chartHeight, formatNumber, fngRating,
+  LIGHT, META, viz1, viz2, viz3, viz4, viz5, viz6, summaryCards, chartHeight, formatNumber, fngRating, logAxisTicks,
 } from './charts.js';
 
 const echarts = window.echarts;
@@ -16,6 +16,7 @@ const SERIES_VAR = { dxy: '--series-dxy', usdkrw: '--series-usdkrw', gold: '--se
 
 const state = { payload: null, table: null, crises: [], dxyN: 200, goldM: 200, ratioK: 200, mode: 'pct', zoom: { start: 0, end: 100 } };
 const charts = {};
+const options = {};   // last option built per chart (knows which y axes are log scale)
 
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, props = {}, ...children) => {
@@ -63,12 +64,32 @@ function renderCharts(ids = Object.keys(VIZ_SOURCES)) {
         const dz = charts[id].getOption().dataZoom[0];
         state.zoom = { start: dz.start, end: dz.end };
         markRange(null);
+        scheduleLogTicks();
       });
     }
+    options[id] = option;
     charts[id].resize();
     charts[id].setOption(option, { notMerge: true });
   }
   echarts.connect(GROUP);
+  updateLogTicks();
+}
+
+// Log axes tick on round numbers inside the visible range, so re-tick after every zoom.
+let logTicksPending = false;
+function scheduleLogTicks() {
+  if (logTicksPending) return;
+  logTicksPending = true;
+  requestAnimationFrame(() => { logTicksPending = false; updateLogTicks(); });
+}
+
+function updateLogTicks() {
+  const n = state.table.dates.length;
+  const from = Math.max(0, Math.floor((state.zoom.start / 100) * (n - 1)));
+  const to = Math.min(n - 1, Math.ceil((state.zoom.end / 100) * (n - 1)));
+  for (const [id, option] of Object.entries(options)) {
+    if (option._logAxes.length) charts[id].setOption({ yAxis: logAxisTicks(option, state.table, from, to) });
+  }
 }
 
 function renderCards() {

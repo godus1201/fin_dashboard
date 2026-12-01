@@ -67,6 +67,67 @@ export function chartHeight(option) {
  */
 const line = (key, name, color, extra = {}) => ({ key, name, color, style: 'solid', axis: 0, digits: 2, ...extra });
 
+// ---- log scale -------------------------------------------------------------
+// ECharts' own log axis only ticks at powers of ten, which is useless for a range like
+// DXY 70–120. Log-scaled lines are therefore drawn as log10(value) on a value axis whose
+// ticks are placed on round numbers (customValues) and labelled with the real value.
+
+const round = (v) => Number(v.toPrecision(12));
+
+/** Round tick values for a log axis covering [lo, hi]. */
+export function logTicks(lo, hi) {
+  if (!(lo > 0) || !(hi >= lo)) return [];
+  // Across less than ~half a decade, evenly spaced round numbers read best.
+  for (const mantissas of (hi / lo < 3 ? [] : [[1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 2, 5], [1]])) {
+    const ticks = [];
+    for (let k = Math.floor(Math.log10(lo)); k <= Math.ceil(Math.log10(hi)); k++) {
+      for (const m of mantissas) {
+        const v = round(m * 10 ** k);
+        if (v >= lo && v <= hi) ticks.push(v);
+      }
+    }
+    if (ticks.length > 10) continue;
+    if (ticks.length >= 3) return ticks;
+    break;
+  }
+  // narrow range: evenly spaced round numbers still sit at their true log positions
+  const raw = (hi - lo) / 5 || hi / 10;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const norm = raw / mag;
+  const step = (norm < 1.5 ? 1 : norm < 3 ? 2 : norm < 7 ? 5 : 10) * mag;
+  const ticks = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) ticks.push(round(v));
+  return ticks;
+}
+
+const formatTick = (v) => round(v).toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+const toLog = (values) => values.map((v) => (v !== null && v !== undefined && v > 0 ? Math.log10(v) : null));
+
+function extent(table, keys, from = 0, to = table.dates.length - 1) {
+  let lo = Infinity, hi = -Infinity;
+  for (const k of keys) {
+    const col = table.columns[k];
+    for (let i = from; i <= to; i++) {
+      const v = col[i];
+      if (v !== null && v !== undefined && v > 0) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    }
+  }
+  return [lo, hi];
+}
+
+function logAxisLabels(table, keys, from, to) {
+  const values = logTicks(...extent(table, keys, from, to)).map(Math.log10);
+  return { axisLabel: { customValues: values }, axisTick: { customValues: values } };
+}
+
+/** yAxis updates (one per y axis, {} for linear ones) for the visible index range. */
+export function logAxisTicks(option, table, from, to) {
+  return option.yAxis.map((_, idx) => {
+    const spec = option._logAxes.find((a) => a.axisIndex === idx);
+    return spec ? logAxisLabels(table, spec.keys, from, to) : {};
+  });
+}
+
 const symmetric = {
   min: (v) => -Math.max(Math.abs(v.min), Math.abs(v.max)),
   max: (v) => Math.max(Math.abs(v.min), Math.abs(v.max)),
@@ -80,7 +141,7 @@ function buildPanels(table, panels, theme, { markLines = {} } = {}) {
   const n = panels.length;
   // A lone panel takes the height of two, so every chart card lines up in the grid.
   const panelH = n === 1 ? 2 * PANEL_H + PANEL_GAP : PANEL_H;
-  const grid = [], xAxis = [], yAxis = [], series = [];
+  const grid = [], xAxis = [], yAxis = [], series = [], logAxes = [];
   const lookup = {};
   panels.forEach((panel, i) => {
     const dualAxis = Boolean(panel.axes);
@@ -96,11 +157,16 @@ function buildPanels(table, panels, theme, { markLines = {} } = {}) {
     const firstAxis = yAxis.length;
     axisDefs.forEach((a, k) => {
       const right = k === 1;
+      const axisIndex = yAxis.length;
+      const keys = panel.lines.filter((l) => (dualAxis ? l.axis : 0) === k).map((l) => l.key);
+      const log = a.log ? logAxisLabels(table, keys) : null;
+      if (log) logAxes.push({ axisIndex, keys });
       yAxis.push({
         type: 'value', gridIndex: i, position: right ? 'right' : 'left', scale: true,
         name: a.title, nameLocation: 'end',
         nameTextStyle: { color: theme.ink2, align: right ? 'right' : 'left', padding: right ? [0, -56, 4, 0] : [0, 0, 4, -56] },
-        axisLabel: { color: theme.ink2 },
+        axisLabel: { color: theme.ink2, ...(log ? { ...log.axisLabel, formatter: (v) => formatTick(10 ** v) } : {}) },
+        ...(log ? { axisTick: { show: true, length: 3, lineStyle: { color: theme.axis }, ...log.axisTick } } : {}),
         axisLine: dualAxis ? { show: true, lineStyle: { color: a.color, width: 2 } } : { show: false },
         splitLine: { show: !right, lineStyle: { color: theme.grid, type: 'solid', width: 1 } },
         ...(a.range ?? {}),
@@ -108,9 +174,10 @@ function buildPanels(table, panels, theme, { markLines = {} } = {}) {
     });
     panel.lines.forEach((l) => {
       lookup[l.name] = l;
+      const onLog = Boolean(axisDefs[dualAxis ? l.axis : 0].log);
       series.push({
         name: l.name, type: 'line', xAxisIndex: i, yAxisIndex: firstAxis + (dualAxis ? l.axis : 0),
-        data: table.columns[l.key], showSymbol: false, connectNulls: false,
+        data: onLog ? toLog(table.columns[l.key]) : table.columns[l.key], showSymbol: false, connectNulls: false,
         lineStyle: { color: l.color, width: l.style === 'solid' ? 2 : 1.5, ...(l.style === 'solid' ? {} : { type: l.style }) },
         itemStyle: { color: l.color },
         emphasis: { disabled: true },
@@ -130,7 +197,7 @@ function buildPanels(table, panels, theme, { markLines = {} } = {}) {
       type: 'scroll', top: 4, left: 56, right: 16, pageIconColor: theme.ink2, pageTextStyle: { color: theme.ink2 },
       icon: 'path://M0,4 L16,4 L16,6 L0,6 Z', itemWidth: 16, itemHeight: 6, textStyle: { color: theme.ink2 },
     },
-    grid, xAxis, yAxis, series,
+    grid, xAxis, yAxis, series, _logAxes: logAxes,
     axisPointer: { link: [{ xAxisIndex: 'all' }], lineStyle: { color: theme.axis } },
     tooltip: {
       trigger: 'axis', axisPointer: { type: 'line' }, confine: true,
@@ -158,7 +225,8 @@ function tooltipHtml(params, table, lookup, theme) {
     const dash = l.style === 'dashed' ? '4 3' : l.style === 'dotted' ? '1.5 2.5' : '';
     const key = `<svg width="16" height="8" aria-hidden="true"><line x1="0" y1="4" x2="16" y2="4" stroke="${esc(l.color ?? p.color)}" stroke-width="2"${dash ? ` stroke-dasharray="${dash}"` : ''}/></svg>`;
     const note = notes.length ? ` <span style="color:${theme.ink2}">(${esc(notes.join(', '))})</span>` : '';
-    return `<div style="display:flex;align-items:center;gap:8px;line-height:1.6">${key}<strong>${esc(formatNumber(p.value, l.digits ?? 2))}</strong><span style="color:${theme.ink2}">${esc(p.seriesName)}</span>${note}</div>`;
+    const value = l.key ? table.columns[l.key][i] : p.value;   // real value, also on log axes
+    return `<div style="display:flex;align-items:center;gap:8px;line-height:1.6">${key}<strong>${esc(formatNumber(value, l.digits ?? 2))}</strong><span style="color:${theme.ink2}">${esc(p.seriesName)}</span>${note}</div>`;
   });
   return `<div style="font-size:12px"><div style="color:${theme.ink2};margin-bottom:2px">${esc(table.dates[i])}</div>${rows.join('')}</div>`;
 }
@@ -172,7 +240,7 @@ const zeroLine = (theme) => ({
 export function viz1(table, theme = LIGHT) {
   const c = theme.series;
   return buildPanels(table, [{
-    axes: [{ title: '달러인덱스', color: c.dxy }, { title: '금 (USD/oz)', color: c.gold }],
+    axes: [{ title: '달러인덱스 (로그)', color: c.dxy, log: true }, { title: '금 (USD/oz, 로그)', color: c.gold, log: true }],
     lines: [
       line('dxy', '달러인덱스', c.dxy, { filled: 'dxy' }),
       line('gold', '금', c.gold, { filled: 'gold', digits: 1, axis: 1 }),
@@ -201,7 +269,7 @@ export function viz2(table, { mode, dxyN, goldM }, theme = LIGHT) {
 export function viz3(table, theme = LIGHT) {
   const c = theme.series;
   return buildPanels(table, [{
-    axes: [{ title: '금 (USD/oz)', color: c.gold }, { title: '은 (USD/oz)', color: c.silver }],
+    axes: [{ title: '금 (USD/oz, 로그)', color: c.gold, log: true }, { title: '은 (USD/oz, 로그)', color: c.silver, log: true }],
     lines: [
       line('gold', '금', c.gold, { filled: 'gold', digits: 1 }),
       line('silver', '은', c.silver, { filled: 'silver', axis: 1 }),
@@ -262,7 +330,7 @@ export function viz6(table, { crises = [] } = {}, theme = LIGHT) {
   const option = buildPanels(table, [{
     axes: [
       { title: 'Fear & Greed', color: c.fng, range: { min: 0, max: 100, scale: false, interval: 25 } },
-      { title: 'S&P 500', color: c.spx },
+      { title: 'S&P 500 (로그)', color: c.spx, log: true },
     ],
     lines: [
       line('fng', 'Fear & Greed', c.fng, { filled: 'fng', digits: 1 }),

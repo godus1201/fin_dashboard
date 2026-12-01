@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LIGHT, viz1, viz2, viz3, viz4, viz5, viz6, summaryCards, chartHeight, fngRating } from '../site/js/charts.js';
+import { LIGHT, viz1, viz2, viz3, viz4, viz5, viz6, summaryCards, chartHeight, fngRating, logTicks, logAxisTicks } from '../site/js/charts.js';
 
 const dates = ['2024-01-02', '2024-01-03', '2024-01-04'];
 const t = {
@@ -120,4 +120,52 @@ test('summaryCards skip forward-filled values', () => {
   const krw = summaryCards(t2).find((c) => c.key === 'usdkrw');
   assert.equal(krw.date, '2024-01-03');
   assert.equal(krw.change, 10);
+});
+
+
+test('logTicks picks round numbers that fit the range', () => {
+  assert.deepEqual(logTicks(70, 124), [70, 80, 90, 100, 110, 120]);   // < 3x range: even steps
+  assert.deepEqual(logTicks(12, 121), [20, 30, 40, 50, 60, 70, 80, 90, 100]);
+  assert.deepEqual(logTicks(1067, 7931), [2000, 3000, 4000, 5000, 6000, 7000]);
+  assert.deepEqual(logTicks(0.5, 5000), [1, 10, 100, 1000]);
+  assert.deepEqual(logTicks(96, 106), [96, 98, 100, 102, 104, 106]);   // narrow: linear steps
+});
+
+const log10 = (a) => a.map((v) => (v > 0 ? Math.log10(v) : null));
+const isLogAxis = (a) => a.type === 'value' && Array.isArray(a.axisLabel.customValues);
+
+test('viz1: both axes are log scale and lines carry log10 values', () => {
+  const o = viz1(t);
+  assert.ok(axes(o).every(isLogAxis));
+  assert.deepEqual(o.series[0].data, log10(t.columns.dxy));
+  assert.deepEqual(o.series[1].data, log10(t.columns.gold));
+  assert.equal(axes(o)[0].axisLabel.formatter(2), '100');
+});
+
+test('viz3: gold and silver on log axes', () => {
+  const o = viz3(t);
+  assert.ok(axes(o).every(isLogAxis));
+  assert.deepEqual(o.series[1].data, log10(t.columns.silver));
+});
+
+test('viz6: only the S&P 500 axis is log scale', () => {
+  const o = viz6(t, { crises: [] });
+  assert.ok(!isLogAxis(axes(o)[0]));
+  assert.ok(isLogAxis(axes(o)[1]));
+  assert.deepEqual(o.series[0].data, t.columns.fng);
+  assert.deepEqual(o.series[1].data, log10(t.columns.spx));
+});
+
+test('log axes re-tick for the zoomed range', () => {
+  const o = viz1(t);
+  const upd = logAxisTicks(o, t, 1, 2);            // dxy 101..102, gold 2010..2020
+  assert.equal(upd.length, 2);
+  assert.ok(upd[0].axisLabel.customValues.length >= 2);
+  assert.ok(upd[0].axisLabel.customValues.every((v) => v >= Math.log10(101) - 1e-9 && v <= Math.log10(102) + 1e-9));
+});
+
+test('tooltip shows real values on log axes', () => {
+  const o = viz1(t);
+  const html = o.tooltip.formatter([{ dataIndex: 1, seriesName: '달러인덱스', value: Math.log10(101), color: '#000' }]);
+  assert.match(html, /101\.00/);
 });

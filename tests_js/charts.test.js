@@ -13,7 +13,7 @@ const t = {
     gold_silver_ratio: [80, 78.8, 77.7], dxy_ma_1y: [98, 98, 98], dxy_ma_3y: [97, 97, 97],
     usdkrw_ma_1y: [1290, 1290, 1290], usdkrw_ma_3y: [1280, 1280, 1280],
   },
-  filled: { dxy: [0, 0, 0], usdkrw: [0, 1, 0], gold: [0, 0, 0], silver: [0, 0, 0], fng: [0, 0, 0] },
+  filled: { dxy: [0, 0, 0], usdkrw: [0, 0, 0], gold: [0, 0, 0], silver: [0, 0, 0], fng: [0, 0, 0] },
 };
 const opts = { dxyN: 200, goldM: 50 };
 const axes = (o) => [].concat(o.yAxis);
@@ -82,4 +82,11 @@ test('summaryCards change uses previous valid value', () => {
 test('single-panel charts are as tall as two-panel charts', () => {
   assert.equal(chartHeight(viz4(t)), chartHeight(viz3(t)));
   assert.equal(chartHeight(viz6(t)), chartHeight(viz1(t, opts)));
+});
+
+test('summaryCards skip forward-filled values', () => {
+  const t2 = { ...t, columns: { ...t.columns, usdkrw: [1300, 1310, 1310] }, filled: { ...t.filled, usdkrw: [0, 0, 1] } };
+  const krw = summaryCards(t2).find((c) => c.key === 'usdkrw');
+  assert.equal(krw.date, '2024-01-03');
+  assert.equal(krw.change, 10);
 });

@@ -239,10 +239,10 @@ export function viz6(table, theme = LIGHT) {
 
 // ---- summary cards ---------------------------------------------------------
 
-function lastTwo(values) {
+function lastTwo(values, filled = []) {
   let last = -1, prev = -1;
   for (let i = values.length - 1; i >= 0; i--) {
-    if (values[i] === null || values[i] === undefined) continue;
+    if (values[i] === null || values[i] === undefined || filled[i] === 1) continue;
     if (last < 0) last = i; else { prev = i; break; }
   }
   return [last, prev];
@@ -251,7 +251,11 @@ function lastTwo(values) {
 export function summaryCards(table) {
   return Object.entries(META).map(([key, meta]) => {
     const col = table.columns[key];
-    const [last, prev] = lastTwo(col);
+    // forward-filled days are not observations: the card shows the last real value and its date
+    const filled = key === 'gold_silver_ratio'
+      ? col.map((_, i) => (table.filled.gold?.[i] || table.filled.silver?.[i] ? 1 : 0))
+      : table.filled[key] ?? [];
+    const [last, prev] = lastTwo(col, filled);
     const value = last >= 0 ? col[last] : null;
     const change = last >= 0 && prev >= 0 ? col[last] - col[prev] : null;
     const changePct = change !== null && col[prev] !== 0 ? (change / col[prev]) * 100 : null;

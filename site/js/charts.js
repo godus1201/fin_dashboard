@@ -1,11 +1,15 @@
 // ECharts option builders. Pure functions of the derived table (see derive.js),
-// so they can be unit-tested without a DOM. Two measures with different scales are
-// never put on two y-scales of one plot: they get stacked panels sharing the x axis.
+// so they can be unit-tested without a DOM.
+// Charts 1, 2, 3 and 6 put two measures on one plot with a left and a right y axis
+// (the user asked for this explicitly); each axis line is drawn in its series' colour.
 
 export const LIGHT = {
   surface: '#ffffff', ink: '#191919', ink2: '#666666', grid: '#e7e7e7', axis: '#c2c2c2',
-  series: { dxy: '#257de0', gold: '#f47230', silver: '#00b894', usdkrw: '#f2a600', ratio: '#ee7fac', fng: '#191919' },
-  fear: '#ec4647', greed: '#257de0', neutral: '#efefef',
+  series: {
+    dxy: '#257de0', gold: '#b8860b', silver: '#6e6e6e', usdkrw: '#f2a600',
+    ratio: '#ee7fac', fng: '#191919', spx: '#008a17',
+  },
+  crisis: 'rgba(150, 150, 150, 0.18)',
 };
 
 export const META = {
@@ -56,43 +60,61 @@ export function chartHeight(option) {
  *   name   - legend / tooltip name
  *   color  - stroke colour
  *   style  - 'solid' | 'dashed' | 'dotted'
+ *   axis   - 0 = left y axis, 1 = right y axis (dual-axis panels only)
  *   filled - table.filled key whose 1s get "(직전값)" in the tooltip
  *   digits - decimals in tooltip and end label
- *   endLabel - show the last value at the line end (selective direct label)
+ *   endLabel - show the last value at the line end (single-axis panels only)
  */
-const line = (key, name, color, extra = {}) => ({ key, name, color, style: 'solid', digits: 2, ...extra });
+const line = (key, name, color, extra = {}) => ({ key, name, color, style: 'solid', axis: 0, digits: 2, ...extra });
 
-function buildPanels(table, panels, theme, { markLines = {}, right = 84 } = {}) {
+const symmetric = {
+  min: (v) => -Math.max(Math.abs(v.min), Math.abs(v.max)),
+  max: (v) => Math.max(Math.abs(v.min), Math.abs(v.max)),
+};
+
+/**
+ * panels: [{ title, lines, yRange? }]                            single y axis
+ *         [{ axes: [{ title, color, range? }, { ... }], lines }] left + right y axes
+ */
+function buildPanels(table, panels, theme, { markLines = {} } = {}) {
   const n = panels.length;
   // A lone panel takes the height of two, so every chart card lines up in the grid.
   const panelH = n === 1 ? 2 * PANEL_H + PANEL_GAP : PANEL_H;
-  const grid = [], xAxis = [], yAxis = [], series = [], titles = [];
+  const grid = [], xAxis = [], yAxis = [], series = [];
   const lookup = {};
   panels.forEach((panel, i) => {
+    const dualAxis = Boolean(panel.axes);
     const top = TOP + i * (panelH + PANEL_GAP);
-    grid.push({ left: 64, right, top, height: panelH });
+    grid.push({ left: 64, right: dualAxis ? 72 : 84, top, height: panelH });
     xAxis.push({
       type: 'category', gridIndex: i, data: table.dates, boundaryGap: false,
       axisLine: { lineStyle: { color: theme.axis } }, axisTick: { show: false },
       axisLabel: { show: i === n - 1, color: theme.ink2, hideOverlap: true },
       splitLine: { show: false },
     });
-    yAxis.push({
-      type: 'value', gridIndex: i, scale: true, name: panel.title, nameLocation: 'end',
-      nameTextStyle: { color: theme.ink2, align: 'left', padding: [0, 0, 4, -56] },
-      axisLabel: { color: theme.ink2 }, axisLine: { show: false },
-      splitLine: { lineStyle: { color: theme.grid, type: 'solid', width: 1 } },
-      ...(panel.yRange ?? {}),
+    const axisDefs = panel.axes ?? [{ title: panel.title, range: panel.yRange }];
+    const firstAxis = yAxis.length;
+    axisDefs.forEach((a, k) => {
+      const right = k === 1;
+      yAxis.push({
+        type: 'value', gridIndex: i, position: right ? 'right' : 'left', scale: true,
+        name: a.title, nameLocation: 'end',
+        nameTextStyle: { color: theme.ink2, align: right ? 'right' : 'left', padding: right ? [0, -56, 4, 0] : [0, 0, 4, -56] },
+        axisLabel: { color: theme.ink2 },
+        axisLine: dualAxis ? { show: true, lineStyle: { color: a.color, width: 2 } } : { show: false },
+        splitLine: { show: !right, lineStyle: { color: theme.grid, type: 'solid', width: 1 } },
+        ...(a.range ?? {}),
+      });
     });
     panel.lines.forEach((l) => {
       lookup[l.name] = l;
       series.push({
-        name: l.name, type: 'line', xAxisIndex: i, yAxisIndex: i,
+        name: l.name, type: 'line', xAxisIndex: i, yAxisIndex: firstAxis + (dualAxis ? l.axis : 0),
         data: table.columns[l.key], showSymbol: false, connectNulls: false,
         lineStyle: { color: l.color, width: l.style === 'solid' ? 2 : 1.5, ...(l.style === 'solid' ? {} : { type: l.style }) },
         itemStyle: { color: l.color },
         emphasis: { disabled: true },
-        endLabel: l.endLabel
+        endLabel: l.endLabel && !dualAxis
           ? { show: true, color: theme.ink, fontWeight: 600, formatter: (p) => formatNumber(p.value, l.digits) }
           : { show: false },
         ...(markLines[l.key] ?? {}),
@@ -104,8 +126,11 @@ function buildPanels(table, panels, theme, { markLines = {}, right = 84 } = {}) 
     animation: false,
     backgroundColor: 'transparent',
     textStyle: { fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif' },
-    legend: { type: 'scroll', top: 4, left: 56, right: 16, pageIconColor: theme.ink2, pageTextStyle: { color: theme.ink2 }, icon: 'path://M0,4 L16,4 L16,6 L0,6 Z', itemWidth: 16, itemHeight: 6, textStyle: { color: theme.ink2 } },
-    grid, xAxis, yAxis, series, title: titles,
+    legend: {
+      type: 'scroll', top: 4, left: 56, right: 16, pageIconColor: theme.ink2, pageTextStyle: { color: theme.ink2 },
+      icon: 'path://M0,4 L16,4 L16,6 L0,6 Z', itemWidth: 16, itemHeight: 6, textStyle: { color: theme.ink2 },
+    },
+    grid, xAxis, yAxis, series,
     axisPointer: { link: [{ xAxisIndex: 'all' }], lineStyle: { color: theme.axis } },
     tooltip: {
       trigger: 'axis', axisPointer: { type: 'line' }, confine: true,
@@ -144,51 +169,55 @@ const zeroLine = (theme) => ({
 
 // ---- the six visualisations ------------------------------------------------
 
-export function viz1(table, { dxyN, goldM }, theme = LIGHT) {
+export function viz1(table, theme = LIGHT) {
   const c = theme.series;
-  return buildPanels(table, [
-    { title: '달러인덱스', lines: [
-      line('dxy', '달러인덱스', c.dxy, { filled: 'dxy', endLabel: true }),
-      line(`dxy_ma_${dxyN}`, `달러인덱스 ${dxyN}일 이평선`, c.dxy, { style: 'dashed' }),
-    ] },
-    { title: '금 (USD/oz)', lines: [
-      line('gold', '금', c.gold, { filled: 'gold', digits: 1, endLabel: true }),
-      line(`gold_ma_${goldM}`, `금 ${goldM}일 이평선`, c.gold, { style: 'dashed', digits: 1 }),
-    ] },
-  ], theme);
+  return buildPanels(table, [{
+    axes: [{ title: '달러인덱스', color: c.dxy }, { title: '금 (USD/oz)', color: c.gold }],
+    lines: [
+      line('dxy', '달러인덱스', c.dxy, { filled: 'dxy' }),
+      line('gold', '금', c.gold, { filled: 'gold', digits: 1, axis: 1 }),
+    ],
+  }], theme);
 }
 
 export function viz2(table, { mode, dxyN, goldM }, theme = LIGHT) {
   const c = theme.series;
-  if (mode === 'pct') {
-    const dk = `dxy_gap_pct_${dxyN}`;
-    return buildPanels(table, [
-      { title: '이평선 대비 이격률 (%)', lines: [
-        line(dk, `달러인덱스 (${dxyN}일)`, c.dxy, { endLabel: true }),
-        line(`gold_gap_pct_${goldM}`, `금 (${goldM}일)`, c.gold, { endLabel: true }),
-      ] },
-    ], theme, { markLines: { [dk]: zeroLine(theme) } });
-  }
-  const dk = `dxy_gap_${dxyN}`, gk = `gold_gap_${goldM}`;
-  return buildPanels(table, [
-    { title: `달러인덱스 − ${dxyN}일 이평선`, lines: [line(dk, `달러인덱스 차이 (${dxyN}일)`, c.dxy, { endLabel: true })] },
-    { title: `금 − ${goldM}일 이평선 (USD/oz)`, lines: [line(gk, `금 차이 (${goldM}일)`, c.gold, { digits: 1, endLabel: true })] },
-  ], theme, { markLines: { [dk]: zeroLine(theme), [gk]: zeroLine(theme) } });
+  const pct = mode === 'pct';
+  const dk = pct ? `dxy_gap_pct_${dxyN}` : `dxy_gap_${dxyN}`;
+  const gk = pct ? `gold_gap_pct_${goldM}` : `gold_gap_${goldM}`;
+  // Both axes are symmetric around zero, so the two zero lines coincide.
+  return buildPanels(table, [{
+    axes: [
+      { title: pct ? '달러인덱스 이격률 (%)' : `달러인덱스 − ${dxyN}일선`, color: c.dxy, range: symmetric },
+      { title: pct ? '금 이격률 (%)' : `금 − ${goldM}일선 (USD/oz)`, color: c.gold, range: symmetric },
+    ],
+    lines: [
+      line(dk, `달러인덱스 (${dxyN}일)`, c.dxy),
+      line(gk, `금 (${goldM}일)`, c.gold, { axis: 1, digits: pct ? 2 : 1 }),
+    ],
+  }], theme, { markLines: { [dk]: zeroLine(theme) } });
 }
 
 export function viz3(table, theme = LIGHT) {
   const c = theme.series;
-  return buildPanels(table, [
-    { title: '금 (USD/oz)', lines: [line('gold', '금', c.gold, { filled: 'gold', digits: 1, endLabel: true })] },
-    { title: '은 (USD/oz)', lines: [line('silver', '은', c.silver, { filled: 'silver', endLabel: true })] },
-  ], theme);
+  return buildPanels(table, [{
+    axes: [{ title: '금 (USD/oz)', color: c.gold }, { title: '은 (USD/oz)', color: c.silver }],
+    lines: [
+      line('gold', '금', c.gold, { filled: 'gold', digits: 1 }),
+      line('silver', '은', c.silver, { filled: 'silver', axis: 1 }),
+    ],
+  }], theme);
 }
 
-export function viz4(table, theme = LIGHT) {
+export function viz4(table, { ratioK }, theme = LIGHT) {
   const color = theme.series.ratio;
-  return buildPanels(table, [
-    { title: '금은비 (금 ÷ 은)', lines: [line('gold_silver_ratio', '금은비', color, { endLabel: true })] },
-  ], theme, {
+  return buildPanels(table, [{
+    title: '금은비 (금 ÷ 은)',
+    lines: [
+      line('gold_silver_ratio', '금은비', color, { endLabel: true }),
+      line(`gold_silver_ratio_ma_${ratioK}`, `금은비 ${ratioK}일 이평선`, color, { style: 'dashed' }),
+    ],
+  }], theme, {
     markLines: {
       gold_silver_ratio: {
         markLine: {
@@ -217,22 +246,40 @@ export function viz5(table, theme = LIGHT) {
   ], theme);
 }
 
-export function viz6(table, theme = LIGHT) {
-  const tint = [theme.fear, theme.fear, theme.neutral, theme.greed, theme.greed];
-  const alpha = ['33', '14', '', '14', '33'];
-  const option = buildPanels(table, [
-    { title: 'CNN Fear & Greed', yRange: { min: 0, max: 100, scale: false, interval: 25 },
-      lines: [line('fng', 'Fear & Greed', theme.series.fng, { filled: 'fng', digits: 1 })] },
-  ], theme, { right: 96 });
-  option.series[0].lineStyle.width = 1;
-  option.legend = { show: false };
-  option.series[0].markArea = {
-    silent: true,
-    label: { position: 'right', distance: 8, color: theme.ink2, fontSize: 11 },
-    data: FNG_ZONES.map((z, i) => [
-      { yAxis: z.from, name: z.label, itemStyle: { color: alpha[i] ? tint[i] + alpha[i] : tint[i], opacity: alpha[i] ? 1 : 0.6 } },
-      { yAxis: z.to },
-    ]),
+/** Map crisis periods onto the table's dates; periods outside the data are dropped. */
+export function crisisAreas(dates, crises) {
+  const out = [];
+  for (const c of crises) {
+    const s = dates.find((d) => d >= c.start);
+    const e = [...dates].reverse().find((d) => d <= c.end);
+    if (s && e && s <= e) out.push([{ xAxis: s, name: c.label }, { xAxis: e }]);
+  }
+  return out;
+}
+
+export function viz6(table, { crises = [] } = {}, theme = LIGHT) {
+  const c = theme.series;
+  const option = buildPanels(table, [{
+    axes: [
+      { title: 'Fear & Greed', color: c.fng, range: { min: 0, max: 100, scale: false, interval: 25 } },
+      { title: 'S&P 500', color: c.spx },
+    ],
+    lines: [
+      line('fng', 'Fear & Greed', c.fng, { filled: 'fng', digits: 1 }),
+      line('spx', 'S&P 500', c.spx, { filled: 'spx', axis: 1 }),
+    ],
+  }], theme);
+  const [fng, spx] = option.series;
+  fng.lineStyle.width = 1;
+  fng.markLine = {
+    silent: true, symbol: 'none', label: { show: false },
+    lineStyle: { color: theme.axis, type: 'solid', width: 1 },
+    data: FNG_ZONES.slice(1).map((z) => ({ yAxis: z.from })),
+  };
+  spx.markArea = {
+    silent: true, label: { show: false },
+    itemStyle: { color: theme.crisis },
+    data: crisisAreas(table.dates, crises),
   };
   return option;
 }

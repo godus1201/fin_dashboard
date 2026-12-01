@@ -27,7 +27,7 @@ def fake_fetchers(fail=(), cnn=None, fx=False):
         key = {v: k for k, v in SERIES_SYMBOLS.items()}.get(symbol)
         if key in fail or (key is None and not fx):
             raise FetchError(f"{symbol} blocked")
-        base = {"dxy": 100.0, "usdkrw": 1300.0, "gold": 2000.0, "silver": 25.0}.get(key, 1.0)
+        base = {"dxy": 100.0, "usdkrw": 1300.0, "gold": 2000.0, "silver": 25.0, "spx": 5000.0}.get(key, 1.0)
         s = _series("2005-01-03", "2026-12-02", base)
         return s[s.index >= pd.Timestamp(start)]
 
@@ -52,7 +52,8 @@ def test_payload_lengths_and_window(raw, tmp_path):
     p = run(raw, out, NOW, fake_fetchers())
     assert json.loads(out.read_text()) == p
     n = len(p["dates"])
-    assert set(p["series"]) == set(p["filled"]) == {"dxy", "usdkrw", "gold", "silver", "fng"}
+    assert set(p["series"]) == set(p["filled"]) == {"dxy", "usdkrw", "gold", "silver", "fng", "spx"}
+    assert SERIES_SYMBOLS["spx"] == "^GSPC" and p["series"]["spx"][-1] == 5000.0
     assert all(len(v) == n for v in p["series"].values())
     assert all(len(v) == n for v in p["filled"].values())
     assert len(p["fng_source"]) == n

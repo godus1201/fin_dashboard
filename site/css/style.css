@@ -8,8 +8,10 @@
   --axis: #c2c2c2;
   --border: rgba(11, 11, 11, 0.10);
   --series-dxy: #257de0;
-  --series-gold: #f47230;
-  --series-silver: #00b894;
+  --series-gold: #b8860b;
+  --series-silver: #6e6e6e;
+  --series-spx: #008a17;
+  --crisis: rgba(150, 150, 150, 0.18);
   --series-usdkrw: #f2a600;
   --series-ratio: #ee7fac;
   --series-fng: #191919;
@@ -31,8 +33,10 @@
     --axis: #474747;
     --border: rgba(255, 255, 255, 0.10);
     --series-dxy: #338ced;
-    --series-gold: #e76624;
-    --series-silver: #00a888;
+    --series-gold: #d4a72c;
+    --series-silver: #a6a6a6;
+    --series-spx: #0aac23;
+    --crisis: rgba(160, 160, 160, 0.16);
     --series-usdkrw: #d28e05;
     --series-ratio: #e24d8b;
     --series-fng: #efefef;
@@ -123,6 +127,9 @@ h2 { font-size: 15px; margin: 0; font-weight: 600; }
 .card > header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
 .card > header .segmented { margin-left: auto; }
 .chart { width: 100%; height: 340px; transition: opacity .15s; }
+.chart-controls { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 4px 0 2px; }
+.caption { color: var(--text-secondary); font-size: 12px; margin: 0 0 8px; }
+.caption .swatch { display: inline-block; width: 12px; height: 10px; border-radius: 2px; background: var(--crisis); border: 1px solid var(--border); vertical-align: -1px; margin-right: 4px; }
 .chart.busy { opacity: .5; }
 
 /* ---- table view ---- */

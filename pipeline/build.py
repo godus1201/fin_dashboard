@@ -22,13 +22,14 @@ from pipeline.store import append_raw, read_raw
 
 log = logging.getLogger("pipeline")
 
-SERIES_SYMBOLS = {"dxy": "DX-Y.NYB", "usdkrw": "USD/KRW", "gold": "GC=F", "silver": "SI=F"}
+SERIES_SYMBOLS = {"dxy": "DX-Y.NYB", "usdkrw": "USD/KRW", "gold": "GC=F", "silver": "SI=F", "spx": "^GSPC"}
 SOURCE_LABELS = {
     "dxy": "ICE 달러인덱스 (Yahoo Finance DX-Y.NYB)",
     "usdkrw": "원/달러 환율 (Yahoo Finance USD/KRW)",
     "gold": "COMEX 금 연속 선물 (Yahoo Finance GC=F)",
     "silver": "COMEX 은 연속 선물 (Yahoo Finance SI=F)",
     "fng": "CNN Fear & Greed Index (2021-02 이후 CNN, 이전은 whit3rabbit/fear-greed-data 아카이브)",
+    "spx": "S&P 500 지수 (Yahoo Finance ^GSPC)",
 }
 FX_KEYS = {"usdkrw"}  # Yahoo FX bars: re-date to the New York close they represent
 DEFAULT_START = "2005-01-01"

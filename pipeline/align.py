@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-SERIES_KEYS = ("dxy", "usdkrw", "gold", "silver", "fng")
+SERIES_KEYS = ("dxy", "usdkrw", "gold", "silver", "fng", "spx")
 NY = ZoneInfo("America/New_York")
 
 

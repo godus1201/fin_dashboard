@@ -9,12 +9,12 @@ const echarts = window.echarts;
 const GROUP = 'macro';
 const VIZ_SOURCES = {           // which raw series each chart depends on (for stale badges)
   viz1: ['dxy', 'gold'], viz2: ['dxy', 'gold'], viz3: ['gold', 'silver'],
-  viz4: ['gold', 'silver'], viz5: ['dxy', 'usdkrw'], viz6: ['fng'],
+  viz4: ['gold', 'silver'], viz5: ['dxy', 'usdkrw'], viz6: ['fng', 'spx'],
 };
 const CARD_SOURCES = { dxy: ['dxy'], usdkrw: ['usdkrw'], gold: ['gold'], silver: ['silver'], gold_silver_ratio: ['gold', 'silver'], fng: ['fng'] };
 const SERIES_VAR = { dxy: '--series-dxy', usdkrw: '--series-usdkrw', gold: '--series-gold', silver: '--series-silver', gold_silver_ratio: '--series-ratio', fng: '--series-fng' };
 
-const state = { payload: null, table: null, dxyN: 200, goldM: 200, mode: 'pct', zoom: { start: 0, end: 100 } };
+const state = { payload: null, table: null, crises: [], dxyN: 200, goldM: 200, ratioK: 200, mode: 'pct', zoom: { start: 0, end: 100 } };
 const charts = {};
 
 const $ = (sel) => document.querySelector(sel);
@@ -30,8 +30,8 @@ function readTheme() {
   return {
     ...LIGHT,
     surface: v('--surface-1'), ink: v('--text-primary'), ink2: v('--text-secondary'), grid: v('--grid'), axis: v('--axis'),
-    series: { dxy: v('--series-dxy'), gold: v('--series-gold'), silver: v('--series-silver'), usdkrw: v('--series-usdkrw'), ratio: v('--series-ratio'), fng: v('--series-fng') },
-    fear: v('--fear'), greed: v('--greed'), neutral: v('--neutral'),
+    series: { dxy: v('--series-dxy'), gold: v('--series-gold'), silver: v('--series-silver'), usdkrw: v('--series-usdkrw'), ratio: v('--series-ratio'), fng: v('--series-fng'), spx: v('--series-spx') },
+    crisis: v('--crisis'),
   };
 }
 
@@ -39,12 +39,12 @@ function buildOption(id, theme) {
   const t = state.table;
   const opts = { dxyN: state.dxyN, goldM: state.goldM };
   switch (id) {
-    case 'viz1': return viz1(t, opts, theme);
+    case 'viz1': return viz1(t, theme);
     case 'viz2': return viz2(t, { ...opts, mode: state.mode }, theme);
     case 'viz3': return viz3(t, theme);
-    case 'viz4': return viz4(t, theme);
+    case 'viz4': return viz4(t, { ratioK: state.ratioK }, theme);
     case 'viz5': return viz5(t, theme);
-    case 'viz6': return viz6(t, theme);
+    case 'viz6': return viz6(t, { crises: state.crises }, theme);
     default: throw new Error(id);
   }
 }
@@ -107,7 +107,7 @@ function renderTable() {
   const t = state.table;
   const cols = [
     ['dxy', '달러인덱스', 2], ['usdkrw', '원/달러', 2], ['gold', '금', 1], ['silver', '은', 2],
-    ['gold_silver_ratio', '금은비', 2], ['fng', 'F&G', 1],
+    ['gold_silver_ratio', '금은비', 2], [`gold_silver_ratio_ma_${state.ratioK}`, `금은비 ${state.ratioK}일선`, 2], ['fng', 'F&G', 1], ['spx', 'S&P 500', 2],
     [`dxy_gap_pct_${state.dxyN}`, `DXY 이격률(${state.dxyN}일) %`, 2], [`gold_gap_pct_${state.goldM}`, `금 이격률(${state.goldM}일) %`, 2],
     ['dxy_ma_1y', 'DXY 1년선', 2], ['usdkrw_ma_1y', '원/달러 1년선', 2],
   ];
@@ -126,12 +126,13 @@ function renderMeta() {
   const p = state.payload;
   const generated = new Date(p.generated_at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' });
   $('#asof').textContent = `기간 ${p.window.start} ~ ${p.window.end} · 최종 갱신 ${generated} (한국시간)`;
-  $('#sources').replaceChildren(...Object.entries(p.sources).map(([k, s]) => el('li', { textContent: `${META[k]?.label ?? k}: ${s}` })));
+  const names = { spx: 'S&P 500' };
+  $('#sources').replaceChildren(...Object.entries(p.sources).map(([k, s]) => el('li', { textContent: `${META[k]?.label ?? names[k] ?? k}: ${s}` })));
 }
 
 function recompute() {
   const t0 = performance.now();
-  state.table = deriveTable(state.payload, { dxyN: state.dxyN, goldM: state.goldM });
+  state.table = deriveTable(state.payload, { dxyN: state.dxyN, goldM: state.goldM, ratioK: state.ratioK });
   return t0;
 }
 
@@ -171,16 +172,23 @@ function bindWindowInput(id, key, onValid) {
   });
 }
 
-function onWindowChange() {
+function onWindowChange(ids) {
   const t0 = recompute();
-  renderCharts(['viz1', 'viz2']);
+  renderCharts(ids);
   renderTable();
   window.__lastRenderMs = performance.now() - t0;
 }
 
+function renderCrisisCaption() {
+  const box = $('#crisis-caption');
+  if (!state.crises.length) { box.textContent = ''; return; }
+  const items = state.crises.map((c) => `${c.label} (${c.start} ~ ${c.end})`).join(', ');
+  box.replaceChildren(el('span', { className: 'swatch' }), `회색 구간: 주요 금융시장 위기 — ${items}`);
+}
+
 function downloadCsv() {
   const blob = new Blob([toCsv(state.table)], { type: 'text/csv;charset=utf-8' });
-  const a = el('a', { href: URL.createObjectURL(blob), download: `macro-brief_${state.payload.window.end}_N${state.dxyN}_M${state.goldM}.csv` });
+  const a = el('a', { href: URL.createObjectURL(blob), download: `macro-brief_${state.payload.window.end}_N${state.dxyN}_M${state.goldM}_K${state.ratioK}.csv` });
   document.body.append(a);
   a.click();
   a.remove();
@@ -193,6 +201,8 @@ async function main() {
     const res = await fetch('data/dashboard.json', { cache: 'no-cache' });
     if (!res.ok) throw new Error(`데이터 파일을 불러오지 못했습니다 (HTTP ${res.status}).`);
     state.payload = await res.json();
+    // crisis periods are optional: the chart still renders without them
+    state.crises = await fetch('data/crises.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
   } catch (e) {
     const box = $('#load-error');
     box.textContent = e.message;
@@ -206,9 +216,11 @@ async function main() {
   renderBadges();
   renderCharts();
   renderTable();
+  renderCrisisCaption();
 
-  bindWindowInput('dxyN', 'dxyN', onWindowChange);
-  bindWindowInput('goldM', 'goldM', onWindowChange);
+  bindWindowInput('dxyN', 'dxyN', () => onWindowChange(['viz2']));
+  bindWindowInput('goldM', 'goldM', () => onWindowChange(['viz2']));
+  bindWindowInput('ratioK', 'ratioK', () => onWindowChange(['viz4']));
   for (const b of document.querySelectorAll('[data-range]')) b.addEventListener('click', () => applyRange(b.dataset.range));
   for (const b of document.querySelectorAll('[data-mode]')) {
     b.addEventListener('click', () => {

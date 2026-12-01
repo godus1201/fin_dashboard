@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { viz1, viz2, viz3, viz4, viz5, viz6, summaryCards, chartHeight, fngRating } from '../site/js/charts.js';
+import { LIGHT, viz1, viz2, viz3, viz4, viz5, viz6, summaryCards, chartHeight, fngRating } from '../site/js/charts.js';
 
 const dates = ['2024-01-02', '2024-01-03', '2024-01-04'];
 const t = {
@@ -10,7 +10,7 @@ const t = {
     fng_source: ['archive', 'cnn', 'cnn'],
     dxy_ma_200: [99, 99.5, 100], dxy_gap_200: [1, 1.5, 2], dxy_gap_pct_200: [1.01, 1.5, 2],
     gold_ma_50: [1990, 2000, 2005], gold_gap_50: [10, 10, 15], gold_gap_pct_50: [0.5, 0.5, 0.75],
-    gold_silver_ratio: [80, 78.8, 77.7], dxy_ma_1y: [98, 98, 98], dxy_ma_3y: [97, 97, 97],
+    gold_silver_ratio: [80, 78.8, 77.7], gold_silver_ratio_ma_20: [79, 79, 79], spx: [4700, 4750, 4800], dxy_ma_1y: [98, 98, 98], dxy_ma_3y: [97, 97, 97],
     usdkrw_ma_1y: [1290, 1290, 1290], usdkrw_ma_3y: [1280, 1280, 1280],
   },
   filled: { dxy: [0, 0, 0], usdkrw: [0, 0, 0], gold: [0, 0, 0], silver: [0, 0, 0], fng: [0, 0, 0] },
@@ -18,34 +18,50 @@ const t = {
 const opts = { dxyN: 200, goldM: 50 };
 const axes = (o) => [].concat(o.yAxis);
 
-test('no chart uses two y-scales on one plot: every y axis sits in its own grid', () => {
-  for (const o of [viz1(t, opts), viz2(t, { ...opts, mode: 'abs' }), viz3(t), viz5(t)]) {
-    const grids = axes(o).map((a) => a.gridIndex ?? 0);
-    assert.equal(new Set(grids).size, grids.length);
-  }
+const dual = (o) => {
+  const ax = axes(o);
+  assert.equal(ax.length, 2);
+  assert.deepEqual(ax.map((a) => a.gridIndex ?? 0), [0, 0]);          // one plot
+  assert.deepEqual(ax.map((a) => a.position), ['left', 'right']);
+  return ax;
+};
+const onRight = (o) => o.series.filter((s) => s.yAxisIndex === 1).map((s) => s.name);
+
+test('viz1: DXY on the left axis, gold on the right axis of one plot', () => {
+  const o = viz1(t);
+  dual(o);
+  assert.deepEqual(o.series.map((s) => s.name), ['달러인덱스', '금']);
+  assert.deepEqual(onRight(o), ['금']);
 });
 
-test('viz1 has a DXY panel and a gold panel with their MAs', () => {
-  const o = viz1(t, opts);
-  assert.equal(axes(o).length, 2);
-  assert.deepEqual(o.series.map((s) => s.name), ['달러인덱스', '달러인덱스 200일 이평선', '금', '금 50일 이평선']);
-});
-
-test('viz2 axes by mode', () => {
+test('viz2: DXY gap left, gold gap right, both modes, zero aligned in the middle', () => {
   const pct = viz2(t, { ...opts, mode: 'pct' });
-  assert.equal(axes(pct).length, 1);
+  const ax = dual(pct);
   assert.deepEqual(pct.series[0].data, [1.01, 1.5, 2]);
+  assert.deepEqual(onRight(pct), ['금 (50일)']);
+  assert.equal(ax[0].min({ min: -3, max: 1 }), -3);
+  assert.equal(ax[0].max({ min: -3, max: 1 }), 3);
   assert.ok(pct.series[0].markLine.data.some((d) => d.yAxis === 0));
   const abs = viz2(t, { ...opts, mode: 'abs' });
-  assert.equal(axes(abs).length, 2);
+  dual(abs);
   assert.deepEqual(abs.series[1].data, [10, 10, 15]);
 });
 
-test('viz3 gold and silver panels', () => assert.equal(axes(viz3(t)).length, 2));
+test('viz3: gold (dark gold) left, silver (dark grey) right on one plot', () => {
+  const o = viz3(t);
+  dual(o);
+  assert.deepEqual(onRight(o), ['은']);
+  assert.equal(o.series[0].lineStyle.color, LIGHT.series.gold);
+  assert.equal(o.series[1].lineStyle.color, LIGHT.series.silver);
+  assert.equal(LIGHT.series.gold, '#b8860b');
+  assert.equal(LIGHT.series.silver, '#6e6e6e');
+});
 
-test('viz4 ratio with average line', () => {
-  const o = viz4(t);
-  assert.equal(o.series.length, 1);
+test('viz4: ratio with its moving average and an average line', () => {
+  const o = viz4(t, { ratioK: 20 });
+  assert.deepEqual(o.series.map((s) => s.name), ['금은비', '금은비 20일 이평선']);
+  assert.deepEqual(o.series[1].data, [79, 79, 79]);
+  assert.equal(o.series[1].lineStyle.type, 'dashed');
   assert.equal(o.series[0].markLine.data[0].type, 'average');
 });
 
@@ -55,10 +71,25 @@ test('viz5 has six series with line styles', () => {
   assert.deepEqual(s.map((x) => x.lineStyle?.type ?? 'solid'), ['solid', 'dashed', 'dotted', 'solid', 'dashed', 'dotted']);
 });
 
-test('viz6 has five zones', () => {
-  const zones = viz6(t).series[0].markArea.data;
-  assert.equal(zones.length, 5);
-  assert.deepEqual(zones.map((z) => [z[0].yAxis, z[1].yAxis]), [[0, 25], [25, 45], [45, 55], [55, 75], [75, 100]]);
+test('viz6: F&G left 0-100 with zone lines, S&P 500 on the right', () => {
+  const o = viz6(t, { crises: [] });
+  const ax = dual(o);
+  assert.equal(ax[0].min, 0);
+  assert.equal(ax[0].max, 100);
+  assert.deepEqual(onRight(o), ['S&P 500']);
+  assert.deepEqual(o.series[0].markLine.data.map((d) => d.yAxis), [25, 45, 55, 75]);
+});
+
+test('viz6: crisis periods shaded light grey, clipped to the visible dates', () => {
+  const crises = [
+    { start: '2023-12-01', end: '2024-01-03', label: 'A' },   // starts before the data
+    { start: '2024-01-04', end: '2024-02-01', label: 'B' },   // ends after the data
+    { start: '2020-01-01', end: '2020-02-01', label: 'C' },   // entirely outside
+  ];
+  const area = viz6(t, { crises }).series[1].markArea;
+  assert.deepEqual(area.data.map((d) => [d[0].xAxis, d[1].xAxis, d[0].name]),
+    [['2024-01-02', '2024-01-03', 'A'], ['2024-01-04', '2024-01-04', 'B']]);
+  assert.match(area.itemStyle.color, /^rgba\(1\d\d, 1\d\d, 1\d\d, 0\.\d+\)$/);
 });
 
 test('fngRating boundaries', () => {
@@ -79,9 +110,9 @@ test('summaryCards change uses previous valid value', () => {
 });
 
 
-test('single-panel charts are as tall as two-panel charts', () => {
-  assert.equal(chartHeight(viz4(t)), chartHeight(viz3(t)));
-  assert.equal(chartHeight(viz6(t)), chartHeight(viz1(t, opts)));
+test('all charts share one height so cards line up', () => {
+  const h = chartHeight(viz5(t));
+  for (const o of [viz1(t), viz2(t, { ...opts, mode: 'pct' }), viz3(t), viz4(t, { ratioK: 20 }), viz6(t, { crises: [] })]) assert.equal(chartHeight(o), h);
 });
 
 test('summaryCards skip forward-filled values', () => {

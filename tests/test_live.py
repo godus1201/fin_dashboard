@@ -55,9 +55,30 @@ def test_build_live_uses_cash_index_when_open():
     assert live["values"]["spx"] == 7360.0 and live["estimated"] == []
 
 
-def test_no_live_point_when_session_not_trading():
+AFTER_CLOSE = datetime(2026, 12, 1, 23, 30, tzinfo=UTC)  # New York 18:30 Tue: 12-01 closed, no 12-02 bar yet
+
+
+def test_after_close_falls_back_to_session_that_just_closed():
+    bars = dict(BARS, **{"^GSPC": _s([("2026-11-30", 7344.73), ("2026-12-01", 7404.2)]),
+                         "USD/KRW": _s([("2026-12-01", 1325.03), ("2026-12-02", 1328.36)])})
+    live = build_live(AFTER_CLOSE, fake(bars=bars))
+    assert live["date"] == "2026-12-01"
+    v = live["values"]
+    assert v["dxy"] == 104.27 and v["gold"] == 3674.6 and v["silver"] == 44.07
+    assert v["spx"] == 7404.2 and live["estimated"] == []
+    assert v["usdkrw"] == 1328.36                                       # latest FX price, as before
+
+
+def test_session_without_bar_uses_latest_earlier_bar():
+    # holiday / weekend: the page drops it when the daily data already has that date
     bars = dict(BARS, **{"DX-Y.NYB": _s([("2026-11-30", 104.39)])})
-    assert build_live(NOW, fake(bars=bars))["date"] is None
+    live = build_live(NOW, fake(bars=bars))
+    assert live["date"] == "2026-11-30" and live["values"]["dxy"] == 104.39
+
+
+def test_no_live_point_without_dxy():
+    live = build_live(NOW, fake(fail=("DX-Y.NYB",)))
+    assert live["date"] is None and live["errors"][0] == "dxy"
 
 
 def test_failed_source_is_null_and_reported():

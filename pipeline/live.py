@@ -2,6 +2,10 @@
 
 Written to site/data/live.json at deploy time (about every 10 minutes on weekdays); never committed.
 The page appends it as a provisional last row after the daily (closed) data.
+
+Between a session's close (17:00 New York) and the next daily run (09:30 KST) the daily data
+does not have the session that just closed yet, and Yahoo has no bar for the next session.
+The snapshot then uses the latest DXY bar so that session still shows up.
 """
 import json
 import logging
@@ -42,6 +46,13 @@ def live_session_date(now_utc: datetime) -> date:
     return d
 
 
+def latest_bar_day(dxy: pd.Series, session: date) -> date | None:
+    """The session's own bar if it exists, otherwise the latest earlier one (the session that just closed)."""
+    bars = dxy.dropna()
+    bars = bars[bars.index <= pd.Timestamp(session)]
+    return bars.index[-1].date() if len(bars) else None
+
+
 def _on(series: pd.Series, day: date) -> float | None:
     ts = pd.Timestamp(day)
     return float(series[ts]) if ts in series.index else None
@@ -49,8 +60,8 @@ def _on(series: pd.Series, day: date) -> float | None:
 
 def build_live(now_utc: datetime, fetchers: LiveFetchers | None = None) -> dict:
     fetchers = fetchers or LiveFetchers()
-    day = live_session_date(now_utc)
-    start = (day - timedelta(days=10)).isoformat()
+    session = live_session_date(now_utc)
+    start = (session - timedelta(days=10)).isoformat()
     values: dict[str, float | None] = {}
     errors: list[str] = []
     estimated: list[str] = []
@@ -64,9 +75,14 @@ def build_live(now_utc: datetime, fetchers: LiveFetchers | None = None) -> dict:
                 errors.append(key)
             return None
 
+    dxy = fetch(SESSION_SYMBOLS["dxy"], "dxy")             # DXY is the calendar series
+    bar_day = None if dxy is None else latest_bar_day(dxy, session)
+    day = bar_day or session
+    values["dxy"] = None if dxy is None else _on(dxy, day)
     for key, symbol in SESSION_SYMBOLS.items():
-        s = fetch(symbol, key)
-        values[key] = None if s is None else _on(s, day)
+        if key != "dxy":
+            s = fetch(symbol, key)
+            values[key] = None if s is None else _on(s, day)
 
     krw = fetch(USDKRW, "usdkrw")
     values["usdkrw"] = None if krw is None or krw.empty else float(krw.iloc[-1])
@@ -90,10 +106,9 @@ def build_live(now_utc: datetime, fetchers: LiveFetchers | None = None) -> dict:
         values["fng"] = None
         errors.append("fng")
 
-    trading = values["dxy"] is not None                  # DXY is the calendar series
     return {
         "as_of": now_utc.astimezone(KST).isoformat(timespec="seconds"),
-        "date": day.isoformat() if trading else None,
+        "date": bar_day.isoformat() if bar_day else None,
         "values": {k: (round(v, 4) if v is not None else None) for k, v in values.items()},
         "estimated": estimated,
         "errors": errors,

@@ -150,7 +150,7 @@ function renderTable() {
 function renderMeta() {
   const p = state.payload;
   const generated = new Date(p.generated_at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' });
-  const live = p.live ? ` · ${p.live.date} 값은 실시간 시세(${liveTime()} 기준, 약 30분마다 갱신)` : '';
+  const live = p.live ? ` · ${p.live.date} 값은 실시간 시세(${liveTime()} 기준, 평일 약 10분마다 갱신)` : '';
   $('#asof').textContent = `기간 ${p.window.start} ~ ${p.window.end} · 종가 데이터 갱신 ${generated} (한국시간)${live}`;
   const names = { spx: 'S&P 500' };
   $('#sources').replaceChildren(...Object.entries(p.sources).map(([k, s]) => el('li', { textContent: `${META[k]?.label ?? names[k] ?? k}: ${s}` })));
@@ -267,7 +267,7 @@ async function main() {
   }
   $('#csv').addEventListener('click', downloadCsv);
   window.addEventListener('resize', () => Object.values(charts).forEach((c) => c.resize()));
-  // The snapshot is redeployed about every 30 minutes; pick it up while the page stays open.
+  // The snapshot is redeployed about every 10 minutes on weekdays; pick it up while the page stays open.
   setInterval(async () => {
     const live = await fetchLive();
     if (!live || live.as_of === state.live?.as_of) return;
@@ -277,7 +277,7 @@ async function main() {
     renderCards();
     renderCharts();
     renderTable();
-  }, 10 * 60 * 1000);
+  }, 5 * 60 * 1000);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { renderCards(); renderCharts(); });
 }
 

@@ -3,7 +3,7 @@ name: update-data
 on:
   schedule:
     - cron: "30 0 * * 2-6"    # daily closes: 00:30 UTC Tue–Sat = 09:30 KST, after each US Mon–Fri session
-    - cron: "15,45 * * * *"   # intraday snapshot for "today" (live.json) every 30 minutes
+    - cron: "5,15,25,35,45,55 * * * 1-5"   # intraday snapshot for "today" (live.json): every 10 min, Mon–Fri UTC
   workflow_dispatch:
   push:                       # deploy right after code changes are pushed
     branches: [main]

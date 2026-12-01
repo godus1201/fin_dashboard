@@ -21,3 +21,8 @@ def compute_dxy(fx: pd.DataFrame) -> pd.Series:
 def max_rel_error(official: pd.Series, computed: pd.Series) -> float:
     shared = official.index.intersection(computed.index)
     return float((computed[shared] / official[shared] - 1).abs().max())
+
+
+def mean_rel_error(official: pd.Series, computed: pd.Series) -> float:
+    shared = official.index.intersection(computed.index)
+    return float((computed[shared] / official[shared] - 1).abs().mean())

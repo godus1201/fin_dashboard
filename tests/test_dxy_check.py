@@ -39,3 +39,10 @@ def test_max_rel_error():
     off = pd.Series([100.0, 100.0], index=pd.to_datetime(["2024-01-02", "2024-01-03"]))
     comp = pd.Series([100.2, 99.0], index=off.index)
     assert max_rel_error(off, comp) == pytest.approx(0.01)
+
+
+def test_mean_rel_error_ignores_single_spike_scale():
+    off = pd.Series([100.0] * 4, index=pd.to_datetime(["2024-01-02", "2024-01-03", "2024-01-04", "2024-01-05"]))
+    comp = pd.Series([100.0, 100.0, 100.0, 102.0], index=off.index)
+    from pipeline.dxy_check import mean_rel_error
+    assert mean_rel_error(off, comp) == pytest.approx(0.005)

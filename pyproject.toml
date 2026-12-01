@@ -1,0 +1,15 @@
+[project]
+name = "macro-brief"
+version = "0.1.0"
+description = "Daily macro dashboard data pipeline (DXY, USD/KRW, gold, silver, CNN Fear & Greed)"
+requires-python = ">=3.12"
+dependencies = ["pandas", "requests"]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

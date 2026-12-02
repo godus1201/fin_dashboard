@@ -3,6 +3,7 @@ name: update-data
 on:
   schedule:
     - cron: "30 0 * * 2-6"    # daily closes: 00:30 UTC Tue–Sat = 09:30 KST, after each US Mon–Fri session
+    - cron: "20 21,22 * * 1-5"  # gold/silver closes: New York 17:20 (summer / winter), before the futures reopen
     - cron: "5,15,25,35,45,55 * * * 1-5"   # intraday snapshot for "today" (live.json): every 10 min, Mon–Fri UTC
   workflow_dispatch:          # also sent every 10 min by scripts/trigger-workflow.sh (cron on aiserver)
     inputs:
@@ -31,7 +32,7 @@ jobs:
   update:
     # the 10-minute schedule and live dispatches only refresh the intraday snapshot (deploy job)
     if: >-
-      (github.event_name == 'schedule' && github.event.schedule == '30 0 * * 2-6') ||
+      (github.event_name == 'schedule' && github.event.schedule != '5,15,25,35,45,55 * * * 1-5') ||
       github.event_name == 'push' ||
       (github.event_name == 'workflow_dispatch' && inputs.mode != 'live')
     runs-on: ubuntu-latest

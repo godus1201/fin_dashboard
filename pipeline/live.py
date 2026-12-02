@@ -9,6 +9,9 @@ The page appends its rows dated after the daily (closed) data as provisional las
   S&P) open a bar for it when they reopen at 18:00 New York. Yahoo dates DXY bars by New York
   calendar day, so DXY has no bar for the new session until New York midnight (14:00 KST);
   until then its latest price stands in.
+- From the futures reopen until UTC midnight, fdr dates the new session's futures bar with the date
+  that just closed (see align.futures_reopened_on). The live row takes those bars as the new session,
+  and the closed row takes gold and silver from the stored daily data instead.
 """
 import json
 import logging
@@ -21,22 +24,26 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from pipeline.align import DAILY_CLOSE_HOUR_NY, NY
+from pipeline.align import DAILY_CLOSE_HOUR_NY, NY, futures_reopened_on
 from pipeline.errors import FetchError
 from pipeline.fetch_cnn import fetch_cnn_current
 from pipeline.fetch_fdr import fetch_fdr
+from pipeline.store import read_raw
 
 log = logging.getLogger("pipeline.live")
 KST = ZoneInfo("Asia/Seoul")
 
 SYMBOLS = {"dxy": "DX-Y.NYB", "gold": "GC=F", "silver": "SI=F", "usdkrw": "USD/KRW", "spx": "^GSPC"}
 SPX_FUTURES = "ES=F"
+FUTURES_KEYS = ("gold", "silver")
+RAW_DIR = Path("data/raw")
 
 
 @dataclass
 class LiveFetchers:
     fdr: Callable[[str, str], pd.Series] = fetch_fdr
     cnn_now: Callable[[], float] = fetch_cnn_current
+    stored: Callable[[str], pd.Series] = lambda key: read_raw(key, RAW_DIR)   # committed daily data
 
 
 def live_session_date(now_utc: datetime) -> date:
@@ -72,14 +79,26 @@ def _last_day_before(series: pd.Series | None, day: date) -> date | None:
     return s.index[-1].date() if len(s) else None
 
 
-def _spx_estimate(spx: pd.Series | None, es: pd.Series | None, day: date) -> float | None:
-    """S&P 500 before the cash open: the index on the latest day that also has a futures bar,
+def _session_value(series: pd.Series | None, session: date, reopened: date | None) -> float | None:
+    """A futures price for the session in progress. Right after the reopen its bar is dated
+    with the day that just closed (reopened), so a bar on or after that day is the new session."""
+    v = _on(series, session)
+    if v is not None or reopened is None or series is None:
+        return v
+    s = series.dropna()
+    s = s[s.index >= pd.Timestamp(reopened)]
+    return float(s.iloc[-1]) if len(s) else None
+
+
+def _spx_estimate(spx: pd.Series | None, es: pd.Series | None, day: date, es_now: float | None,
+                  reopened: date | None) -> float | None:
+    """S&P 500 before the cash open: the index on the latest day that also has a futures close,
     moved by the futures change since then."""
-    es_now = _on(es, day)
     if spx is None or es_now is None:
         return None
+    before = min(day, reopened) if reopened else day     # after the reopen that day's bar is the new session
     for ts in reversed(spx.dropna().index):
-        if ts.date() < day and _on(es, ts.date()) is not None:
+        if ts.date() < before and _on(es, ts.date()) is not None:
             return float(spx[ts]) * es_now / _on(es, ts.date())
     return None
 
@@ -91,6 +110,7 @@ def _round(values: dict[str, float | None]) -> dict[str, float | None]:
 def build_live(now_utc: datetime, fetchers: LiveFetchers | None = None) -> dict:
     fetchers = fetchers or LiveFetchers()
     session = live_session_date(now_utc)
+    reopened = futures_reopened_on(now_utc)
     start = (session - timedelta(days=10)).isoformat()
     errors: list[str] = []
 
@@ -116,25 +136,31 @@ def build_live(now_utc: datetime, fetchers: LiveFetchers | None = None) -> dict:
     rows = []
     closed_day = _last_day_before(s["dxy"], session)        # DXY is the calendar series
     if closed_day is not None:
+        closes = {}
+        for key in FUTURES_KEYS:
+            if reopened is not None and closed_day >= reopened:   # fetched bar is the new session
+                closes[key] = _on(fetchers.stored(key), closed_day)
+            else:
+                closes[key] = _on(s[key], closed_day)
         rows.append({
             "date": closed_day.isoformat(), "closed": True, "estimated": [],
-            "values": _round({"dxy": _on(s["dxy"], closed_day), "gold": _on(s["gold"], closed_day),
-                              "silver": _on(s["silver"], closed_day), "usdkrw": usdkrw,
+            "values": _round({"dxy": _on(s["dxy"], closed_day), **closes, "usdkrw": usdkrw,
                               "spx": _on(s["spx"], closed_day), "fng": fng}),
         })
 
-    if any(_on(x, session) is not None for x in (s["dxy"], s["gold"], s["silver"], es)):
+    now = {key: _session_value(s[key], session, reopened) for key in FUTURES_KEYS}
+    es_now = _session_value(es, session, reopened)
+    if _on(s["dxy"], session) is not None or any(v is not None for v in (*now.values(), es_now)):
         estimated = []
         spx = _on(s["spx"], session)                        # cash market open
-        if spx is None:
-            spx = _spx_estimate(s["spx"], es, session)      # before the open: futures-implied
+        if spx is None:                                     # before the open: futures-implied
+            spx = _spx_estimate(s["spx"], es, session, es_now, reopened)
             if spx is not None:
                 estimated.append("spx")
         dxy = _on(s["dxy"], session)
         rows.append({
             "date": session.isoformat(), "closed": False, "estimated": estimated,
-            "values": _round({"dxy": dxy if dxy is not None else _latest(s["dxy"]),
-                              "gold": _on(s["gold"], session), "silver": _on(s["silver"], session),
+            "values": _round({"dxy": dxy if dxy is not None else _latest(s["dxy"]), **now,
                               "usdkrw": usdkrw, "spx": spx, "fng": fng}),
         })
 

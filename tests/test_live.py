@@ -23,12 +23,13 @@ BARS = {
 }
 
 
-def fake(bars=BARS, cnn=lambda: 29.06, fail=()):
+def fake(bars=BARS, cnn=lambda: 29.06, fail=(), stored=None):
     def fdr(symbol, start):
         if symbol in fail:
             raise FetchError(symbol)
         return bars[symbol]
-    return LiveFetchers(fdr=fdr, cnn_now=cnn)
+    stored = stored or {}
+    return LiveFetchers(fdr=fdr, cnn_now=cnn, stored=lambda key: stored.get(key, _s([])))
 
 
 def rows_by_date(live):
@@ -82,12 +83,13 @@ REOPEN_BARS = dict(BARS, **{
 })
 
 
-def test_after_reopen_has_closed_and_live_rows():
-    live = build_live(AFTER_REOPEN, fake(bars=REOPEN_BARS))
+def test_after_utc_midnight_has_closed_and_live_rows():
+    after_utc_midnight = datetime(2026, 12, 2, 0, 30, tzinfo=UTC)     # NY 19:30: fdr dates the new bar 12-02
+    live = build_live(after_utc_midnight, fake(bars=REOPEN_BARS, stored=STORED))
     assert [r["date"] for r in live["rows"]] == ["2026-12-01", "2026-12-02"]
     closed, today = live["rows"]
     assert closed["closed"] is True
-    assert closed["values"]["gold"] == 3629.4 and closed["values"]["spx"] == 7404.2
+    assert closed["values"]["gold"] == 3632.0 and closed["values"]["spx"] == 7404.2   # stored close
     assert closed["values"]["dxy"] == 104.729
     assert today["closed"] is False
     assert today["values"]["gold"] == 3623.3 and today["values"]["silver"] == 43.21
@@ -124,3 +126,35 @@ def test_failed_source_is_null_and_reported():
     today = rows_by_date(live)["2026-12-01"]
     assert today["values"]["fng"] is None and today["values"]["silver"] is None
     assert sorted(live["errors"]) == ["fng", "silver"]
+
+
+# NY 18:30 Tue (KST 08:30 Wed), before UTC midnight: fdr dates the new 12-02 session's live bar 12-01
+# (UTC), so GC=F/SI=F/ES=F "12-01" hold the new session's price, and there is no 12-02 bar yet.
+BEFORE_UTC_MIDNIGHT = dict(REOPEN_BARS, **{
+    "GC=F": _s([("2026-11-30", 3665.8), ("2026-12-01", 3626.6)]),
+    "SI=F": _s([("2026-11-30", 42.92), ("2026-12-01", 43.30)]),
+    "ES=F": _s([("2026-11-30", 7351.0), ("2026-12-01", 7409.5)]),
+})
+STORED = {"gold": _s([("2026-12-01", 3632.0)]), "silver": _s([("2026-12-01", 43.38)])}
+
+
+def test_reopen_before_utc_midnight_live_row_uses_the_misdated_bar():
+    live = build_live(AFTER_REOPEN, fake(bars=BEFORE_UTC_MIDNIGHT, stored=STORED))
+    assert [(r["date"], r["closed"]) for r in live["rows"]] == [("2026-12-01", True), ("2026-12-02", False)]
+    closed, today = live["rows"]
+    assert closed["values"]["gold"] == 3632.0 and closed["values"]["silver"] == 43.38   # stored close
+    assert today["values"]["gold"] == 3626.6 and today["values"]["silver"] == 43.30     # new session price
+    # anchor on 11-30: the 12-01 futures bar is the new session, not the 12-01 close
+    assert today["values"]["spx"] == pytest.approx(7344.73 * 7409.5 / 7351.0)
+
+
+def test_reopen_closed_row_without_stored_close_is_null():
+    closed = build_live(AFTER_REOPEN, fake(bars=BEFORE_UTC_MIDNIGHT))["rows"][0]
+    assert closed["values"]["gold"] is None and closed["values"]["silver"] is None
+
+
+def test_before_reopen_closed_row_uses_fetched_close():
+    bars = dict(BEFORE_UTC_MIDNIGHT, **{"GC=F": _s([("2026-11-30", 3665.8), ("2026-12-01", 3632.5)])})
+    live = build_live(datetime(2026, 12, 1, 22, 30, tzinfo=UTC), fake(bars=bars, stored=STORED))   # NY 17:30
+    assert [(r["date"], r["closed"]) for r in live["rows"]] == [("2026-12-01", True)]
+    assert live["rows"][0]["values"]["gold"] == 3632.5

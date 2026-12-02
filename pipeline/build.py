@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from pipeline.align import SERIES_KEYS, Aligned, align, last_complete_date, trim_incomplete
+from pipeline.align import SERIES_KEYS, Aligned, align, futures_reopened_on, last_complete_date, trim_incomplete
 from pipeline.dxy_check import DXY_TOLERANCE, FX_SYMBOLS, compute_dxy, max_rel_error, mean_rel_error
 from pipeline.errors import FetchError
 from pipeline.fetch_cnn import CNN_RELIABLE_FROM, fetch_cnn_fng
@@ -32,6 +32,7 @@ SOURCE_LABELS = {
     "spx": "S&P 500 지수 (Yahoo Finance ^GSPC)",
 }
 FX_KEYS = {"usdkrw"}  # Yahoo FX bars: re-date to the New York close they represent
+FUTURES_KEYS = {"gold", "silver"}  # after the reopen, the just-closed date holds the new session's price
 DEFAULT_START = "2005-01-01"
 REFETCH_DAYS = 10
 KST = ZoneInfo("Asia/Seoul")
@@ -79,6 +80,10 @@ def _collect_fdr(key: str, raw_dir: Path, fetchers: Fetchers, stale: list[str], 
         fetched = fetchers.fdr(SERIES_SYMBOLS[key], start)
         if key in FX_KEYS:
             fetched = to_ny_close_dates(fetched, now_utc)
+        reopened = futures_reopened_on(now_utc)
+        if key in FUTURES_KEYS and reopened is not None:
+            # keep the stored close (taken before the reopen, or refetched the next day) instead
+            fetched = fetched[fetched.index < pd.Timestamp(reopened)]
         series = append_raw(key, trim_incomplete(fetched, cutoff), raw_dir)
     except FetchError as e:
         log.warning("%s fetch failed, using stored data: %s", key, e)

@@ -84,8 +84,9 @@ def test_run_fails_when_no_data_at_all(raw, tmp_path):
 
 def test_incomplete_bar_is_never_stored(raw, tmp_path):
     run(raw, tmp_path / "out.json", NOW, fake_fetchers())    # fetchers return 2026-12-02 too
-    for key in ("dxy", "gold", "fng_cnn"):
+    for key in ("dxy", "fng_cnn"):
         assert read_raw(key, raw).index.max() == pd.Timestamp("2026-12-01")
+    assert read_raw("gold", raw).index.max() == pd.Timestamp("2026-11-30")    # futures reopened at NY 18:00
 
 
 def test_dxy_fallback_uses_formula_without_touching_official_data(raw, tmp_path):
@@ -108,7 +109,7 @@ def test_incremental_fetch_starts_ten_days_before_last_stored(raw, tmp_path):
     inner = f.fdr
     f.fdr = lambda sym, start: seen.append((sym, start)) or inner(sym, start)
     run(raw, tmp_path / "out.json", NOW, f)
-    assert ("GC=F", "2026-11-21") in seen                     # stored last 2026-12-01 - 10 days
+    assert ("DX-Y.NYB", "2026-11-21") in seen                 # stored last 2026-12-01 - 10 days
 
 
 def test_usdkrw_is_redated_to_ny_close(raw, tmp_path):
@@ -134,3 +135,43 @@ def test_usdkrw_in_progress_bar_not_stored_midday(raw, tmp_path):
     f.fdr = lambda sym, start: inner(sym, start)[lambda s: s.index <= "2026-12-01"]
     run(raw, tmp_path / "out.json", midday, f)
     assert read_raw("usdkrw", raw).index.max() == pd.Timestamp("2026-11-27")
+
+
+# Futures reopen at 18:00 New York for the next session. Until UTC midnight fdr (which dates Yahoo
+# bars in UTC) puts that session's live bar on the date that just closed, so a gold/silver value
+# for that date fetched then is the new session's price, not the close.
+CLEAN = datetime(2026, 12, 1, 22, 30, tzinfo=UTC)      # NY 17:30 Tue: 12-01 closed, futures not reopened
+
+
+def _futures_fetchers(gold_on_dec1):
+    base = fake_fetchers()
+
+    def fdr(symbol, start):
+        s = base.fdr(symbol, start)
+        if symbol in ("GC=F", "SI=F"):
+            s = s.copy()
+            s[pd.Timestamp("2026-12-01")] = gold_on_dec1
+        return s
+    return Fetchers(fdr=fdr, cnn=base.cnn)
+
+
+def test_futures_close_taken_before_reopen_is_kept_after_reopen(raw, tmp_path):
+    run(raw, tmp_path / "out.json", CLEAN, _futures_fetchers(3632.0))
+    assert read_raw("gold", raw)[pd.Timestamp("2026-12-01")] == 3632.0
+    p = run(raw, tmp_path / "out.json", NOW, _futures_fetchers(3621.0))       # NY 18:30: live price
+    assert read_raw("gold", raw)[pd.Timestamp("2026-12-01")] == 3632.0
+    assert read_raw("silver", raw)[pd.Timestamp("2026-12-01")] == 3632.0
+    assert p["series"]["gold"][-1] == 3632.0 and p["filled"]["gold"][-1] == 0
+    assert read_raw("dxy", raw).index.max() == pd.Timestamp("2026-12-01")    # other series unaffected
+
+
+def test_futures_close_is_overwritten_by_the_next_days_refetch(raw, tmp_path):
+    run(raw, tmp_path / "out.json", CLEAN, _futures_fetchers(3632.0))
+    run(raw, tmp_path / "out.json", CLEAN + timedelta(days=1), _futures_fetchers(3630.5))
+    assert read_raw("gold", raw)[pd.Timestamp("2026-12-01")] == 3630.5
+
+
+def test_no_reopen_on_friday_evening(raw, tmp_path):
+    friday_evening = datetime(2026, 11, 27, 23, 30, tzinfo=UTC)              # NY 18:30 Fri
+    run(raw, tmp_path / "out.json", friday_evening, fake_fetchers())
+    assert read_raw("gold", raw).index.max() == pd.Timestamp("2026-11-27")

@@ -19,6 +19,20 @@ class Aligned:
 
 
 DAILY_CLOSE_HOUR_NY = 17  # daily futures / ICE index bars close at 17:00 New York time
+FUTURES_REOPEN_HOUR_NY = 18  # CME/COMEX futures reopen for the next session at 18:00 New York (Sun-Thu)
+
+
+def futures_reopened_on(now_utc: datetime) -> date | None:
+    """The New York date whose session has closed and whose futures already trade the next session.
+
+    From the reopen until UTC midnight, fdr (which dates Yahoo bars in UTC) puts the new session's
+    live bar on this date, and afterwards Yahoo leaves this date's daily bar empty for a while.
+    A futures value for this date fetched then is the new session's price, not the close.
+    Futures do not reopen on Friday or Saturday evening.
+    """
+    ny = now_utc.astimezone(NY)
+    reopens = ny.weekday() in (6, 0, 1, 2, 3)          # Sun-Thu
+    return ny.date() if reopens and ny.hour >= FUTURES_REOPEN_HOUR_NY else None
 
 
 def last_complete_date(now_utc: datetime) -> date:

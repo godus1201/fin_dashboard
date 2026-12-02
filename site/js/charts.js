@@ -3,6 +3,8 @@
 // Charts 1, 2, 3 and 6 put two measures on one plot with a left and a right y axis
 // (the user asked for this explicitly). Y axes show labels only, no axis line.
 
+import { liveRow } from './derive.js';
+
 export const LIGHT = {
   surface: '#ffffff', ink: '#191919', ink2: '#666666', grid: '#e7e7e7', axis: '#c2c2c2',
   series: {
@@ -221,9 +223,10 @@ function tooltipHtml(params, table, lookup, theme) {
     const notes = [];
     if (l.filled && table.filled[l.filled]?.[i] === 1) notes.push('직전값');
     if (l.key === 'fng' && table.columns.fng_source?.[i] === 'archive') notes.push('아카이브');
-    if (table.live && i === table.live.index) {
-      notes.push(table.live.closed ? '마감' : '실시간');
-      if (table.live.estimated.includes(l.key)) notes.push('선물 기준 추정');
+    const row = liveRow(table, i);
+    if (row) {
+      notes.push(row.closed ? '마감' : '실시간');
+      if (row.estimated.includes(l.key)) notes.push('선물 기준 추정');
     }
     if (l.key === 'fng' && p.value !== null && p.value !== undefined) notes.push(fngRating(p.value));
     const dash = l.style === 'dashed' ? '4 3' : l.style === 'dotted' ? '1.5 2.5' : '';
@@ -381,7 +384,11 @@ export function summaryCards(table) {
     const value = last >= 0 ? col[last] : null;
     const change = last >= 0 && prev >= 0 ? col[last] - col[prev] : null;
     const changePct = change !== null && col[prev] !== 0 ? (change / col[prev]) * 100 : null;
-    const live = Boolean(table.live) && last === table.live.index;
-    return { key, label: meta.label, digits: meta.digits, unit: meta.unit ?? '', value, change, changePct, date: last >= 0 ? table.dates[last] : null, live };
+    const row = last >= 0 ? liveRow(table, last) : null;
+    return {
+      key, label: meta.label, digits: meta.digits, unit: meta.unit ?? '', value, change, changePct,
+      date: last >= 0 ? table.dates[last] : null,
+      live: Boolean(row), closed: Boolean(row?.closed), estimated: Boolean(row?.estimated.includes(key)),
+    };
   });
 }

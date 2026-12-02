@@ -174,7 +174,7 @@ test('tooltip shows real values on log axes', () => {
 });
 
 test('live row: tooltip and cards say it is real-time, S&P marked as estimate', () => {
-  const tl = { ...t, live: { index: 2, date: '2024-01-04', as_of: '2024-01-04T17:00:00+09:00', estimated: ['spx'] } };
+  const tl = { ...t, live: { as_of: '2024-01-04T17:00:00+09:00', rows: [{ index: 2, date: '2024-01-04', closed: false, estimated: ['spx'] }] } };
   const o = viz6(tl, { crises: [] });
   const html = o.tooltip.formatter([
     { dataIndex: 2, seriesName: 'Fear & Greed', value: 80, color: '#000' },
@@ -184,14 +184,23 @@ test('live row: tooltip and cards say it is real-time, S&P marked as estimate', 
   assert.match(html, /선물 기준 추정/);
   const dxy = summaryCards(tl).find((c) => c.key === 'dxy');
   assert.equal(dxy.live, true);
+  assert.equal(dxy.closed, false);
   assert.equal(summaryCards(t).find((c) => c.key === 'dxy').live, false);
 });
 
 test('live row of a session that already closed: tooltip says 마감, not 실시간', () => {
-  const tl = { ...t, live: { index: 2, date: '2024-01-04', as_of: '2024-01-05T08:40:00+09:00', estimated: [], closed: true } };
-  const html = viz6(tl, { crises: [] }).tooltip.formatter([{ dataIndex: 2, seriesName: 'Fear & Greed', value: 80, color: '#000' }]);
-  assert.match(html, /마감/);
-  assert.doesNotMatch(html, /실시간/);
+  const tl = { ...t, live: { as_of: '2024-01-05T08:40:00+09:00', rows: [
+    { index: 1, date: '2024-01-03', closed: true, estimated: [] },
+    { index: 2, date: '2024-01-04', closed: false, estimated: [] },
+  ] } };
+  const tip = (i) => viz6(tl, { crises: [] }).tooltip.formatter([{ dataIndex: i, seriesName: 'Fear & Greed', value: 80, color: '#000' }]);
+  assert.match(tip(1), /마감/);
+  assert.doesNotMatch(tip(1), /실시간/);
+  assert.match(tip(2), /실시간/);
+  assert.doesNotMatch(tip(0), /마감|실시간/);
+  const card = summaryCards(tl).find((c) => c.key === 'usdkrw');     // usdkrw is null on the live row
+  assert.equal(card.live, true);
+  assert.equal(card.closed, true);
 });
 
 test('y axes have no axis line or ticks (only labels and grid)', () => {

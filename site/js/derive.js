@@ -43,25 +43,39 @@ export function deriveTable(payload, { dxyN, goldM, ratioK = 200 }) {
   const columns = Object.fromEntries(Object.entries(full).map(([k, v]) => [k, cut(v)]));
   const filled = Object.fromEntries(Object.entries(payload.filled).map(([k, v]) => [k, cut(v)]));
   const dates = cut(payload.dates);
-  const live = payload.live ? { ...payload.live, index: dates.indexOf(payload.live.date) } : null;
+  const live = payload.live
+    ? { ...payload.live, rows: payload.live.rows.map((r) => ({ ...r, index: dates.indexOf(r.date) })) }
+    : null;
   return { dates, columns, filled, live };
 }
 
+/** The snapshot row (마감 or 실시간) shown at table index i, or null for a daily (closed) row. */
+export function liveRow(table, i) {
+  return table.live?.rows.find((r) => r.index === i) ?? null;
+}
+
 /**
- * Append the intraday snapshot (site/data/live.json) as a provisional last row.
- * Only a snapshot dated after the last closed day is used; otherwise the payload
+ * Append the snapshot rows (site/data/live.json) as provisional last rows: the session that
+ * last closed (closed = true, before the daily run adds it) and the session in progress.
+ * Only rows dated after the last day of the daily data are used; with none, the payload
  * comes back unchanged with live = null.
  */
 export function mergeLive(payload, live) {
-  if (!live || !live.date || live.date <= payload.window.end) return { ...payload, live: null };
+  const rows = (live?.rows ?? [])
+    .filter((r) => r.date && r.date > payload.window.end)
+    .sort((a, b) => (a.date < b.date ? -1 : 1));
+  if (!rows.length) return { ...payload, live: null };
   const keys = Object.keys(payload.series);
   return {
     ...payload,
-    dates: [...payload.dates, live.date],
-    window: { ...payload.window, end: live.date },
-    series: Object.fromEntries(keys.map((k) => [k, [...payload.series[k], live.values?.[k] ?? null]])),
-    filled: Object.fromEntries(Object.entries(payload.filled).map(([k, v]) => [k, [...v, 0]])),
-    fng_source: [...payload.fng_source, 'live'],
-    live: { date: live.date, as_of: live.as_of, estimated: live.estimated ?? [], closed: Boolean(live.closed) },
+    dates: [...payload.dates, ...rows.map((r) => r.date)],
+    window: { ...payload.window, end: rows.at(-1).date },
+    series: Object.fromEntries(keys.map((k) => [k, [...payload.series[k], ...rows.map((r) => r.values?.[k] ?? null)]])),
+    filled: Object.fromEntries(Object.entries(payload.filled).map(([k, v]) => [k, [...v, ...rows.map(() => 0)]])),
+    fng_source: [...payload.fng_source, ...rows.map(() => 'live')],
+    live: {
+      as_of: live.as_of,
+      rows: rows.map((r) => ({ date: r.date, closed: Boolean(r.closed), estimated: r.estimated ?? [] })),
+    },
   };
 }

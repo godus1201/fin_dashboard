@@ -3,7 +3,7 @@
 # GitHub's own cron schedule is best-effort and was not firing, so aiserver's cron calls this.
 #
 #   trigger-workflow.sh live    today's intraday snapshot + deploy   (every 10 min)
-#   trigger-workflow.sh full    daily closes + data commit + deploy  (09:30 KST Tue–Sat)
+#   trigger-workflow.sh full    daily closes + data commit + deploy  (06:20, 07:20, 09:30, 14:20 KST Tue–Sat)
 #   trigger-workflow.sh check   verify the token can see the workflow
 #
 # The token (fine-grained, this repository only, "Actions: Read and write") is read from

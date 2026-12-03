@@ -67,6 +67,7 @@ GitHub은 이런 요청은 바로 실행합니다. 워크플로 안의 `schedule
 |---|---|---|
 | 화~토 06:20, 07:20 | `scripts/trigger-workflow.sh full` | 금·은 종가를 선물 재개(뉴욕 18:00) 전에 받기. 서머타임에는 06:20, 아니면 07:20이 뉴욕 17:20이고, 다른 한 번은 아무것도 바꾸지 않음 |
 | 화~토 09:30 | `scripts/trigger-workflow.sh full` | 종가 갱신(원/달러 포함), 데이터 커밋, 배포 |
+| 화~토 14:20 | `scripts/trigger-workflow.sh full` | 예비 실행. 뉴욕 자정 뒤 Yahoo가 다시 채운 전날 금·은 종가 받기(06:20·07:20 실행이 빠졌을 때) |
 | 월~금 + 토 오전, 10분마다 | `scripts/trigger-workflow.sh live` | 오늘 실시간 값만 받아 배포 |
 
 토큰은 `~/.config/fin_dashboard/github_token`(권한 600)에 둡니다. GitHub fine-grained token이고, 이 저장소만, **Actions: Read and write** 권한만 줍니다.

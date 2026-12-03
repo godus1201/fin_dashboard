@@ -4,6 +4,7 @@ on:
   schedule:
     - cron: "30 0 * * 2-6"    # daily closes: 00:30 UTC Tue–Sat = 09:30 KST, after each US Mon–Fri session
     - cron: "20 21,22 * * 1-5"  # gold/silver closes: New York 17:20 (summer / winter), before the futures reopen
+    - cron: "20 5 * * 2-6"      # backstop: 14:20 KST, after New York midnight when Yahoo refills the gold/silver bar
     - cron: "5,15,25,35,45,55 * * * 1-5"   # intraday snapshot for "today" (live.json): every 10 min, Mon–Fri UTC
   workflow_dispatch:          # also sent every 10 min by scripts/trigger-workflow.sh (cron on aiserver)
     inputs:

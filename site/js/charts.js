@@ -365,8 +365,8 @@ export function viz6(table, { crises = [] } = {}, theme = LIGHT) {
 // ---- summary cards ---------------------------------------------------------
 
 export function cardMovement(change) {
-  if (change > 0) return { direction: 'up', arrow: '↑' };
-  if (change < 0) return { direction: 'down', arrow: '↓' };
+  if (change > 0) return { direction: 'up', arrow: '▲' };
+  if (change < 0) return { direction: 'down', arrow: '▼' };
   return null;
 }
 

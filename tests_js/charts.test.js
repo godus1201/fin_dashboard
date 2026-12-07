@@ -7,8 +7,8 @@ test('card price marks rises and falls but not flat or missing changes', () => {
   const { cardMovement } = chartModule;
   assert.equal(typeof cardMovement, 'function', 'card movement presentation is missing');
   const cards = summaryCards(t);
-  assert.deepEqual(cardMovement(cards.find((c) => c.key === 'dxy').change), { direction: 'up', arrow: '↑' });
-  assert.deepEqual(cardMovement(cards.find((c) => c.key === 'gold_silver_ratio').change), { direction: 'down', arrow: '↓' });
+  assert.deepEqual(cardMovement(cards.find((c) => c.key === 'dxy').change), { direction: 'up', arrow: '▲' });
+  assert.deepEqual(cardMovement(cards.find((c) => c.key === 'gold_silver_ratio').change), { direction: 'down', arrow: '▼' });
   assert.equal(cardMovement(0), null);
   assert.equal(cardMovement(null), null);
 });

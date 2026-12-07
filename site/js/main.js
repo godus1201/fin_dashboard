@@ -2,7 +2,7 @@ import { deriveTable, liveRow, mergeLive } from './derive.js';
 import { toCsv } from './csv.js';
 import { parseWindowInput } from './indicators.js';
 import {
-  LIGHT, META, viz1, viz2, viz3, viz4, viz5, viz6, summaryCards, chartHeight, formatNumber, fngRating, logAxisTicks,
+  LIGHT, META, viz1, viz2, viz3, viz4, viz5, viz6, summaryCards, cardMovement, chartHeight, formatNumber, fngRating, logAxisTicks,
 } from './charts.js';
 
 const echarts = window.echarts;
@@ -104,7 +104,16 @@ function renderCards() {
     key.style.background = cs.getPropertyValue(SERIES_VAR[c.key]).trim();
     label.append(key, c.label);
     if (CARD_SOURCES[c.key].some((k) => stale.has(k))) label.append(el('span', { className: 'badge', textContent: '갱신 실패' }));
-    const value = el('div', { className: 'value', textContent: formatNumber(c.value, c.digits) });
+    const movement = cardMovement(c.change);
+    const value = el('div', { className: 'value' });
+    const price = el('span', { className: 'price', textContent: formatNumber(c.value, c.digits) });
+    if (movement) {
+      price.classList.add(`price-${movement.direction}`);
+      const arrow = el('span', { className: 'price-arrow', textContent: movement.arrow });
+      arrow.setAttribute('aria-hidden', 'true'); // the delta below already includes the sign
+      price.append(arrow);
+    }
+    value.append(price);
     if (c.key === 'fng') value.append(el('small', { textContent: fngRating(c.value) }));
     else if (c.unit) value.append(el('small', { textContent: c.unit }));
     const sign = c.change > 0 ? '+' : c.change < 0 ? '−' : '';

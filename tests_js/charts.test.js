@@ -1,6 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import * as chartModule from '../site/js/charts.js';
 import { LIGHT, viz1, viz2, viz3, viz4, viz5, viz6, summaryCards, chartHeight, fngRating, logTicks, logAxisTicks } from '../site/js/charts.js';
+
+test('card price marks rises and falls but not flat or missing changes', () => {
+  const { cardMovement } = chartModule;
+  assert.equal(typeof cardMovement, 'function', 'card movement presentation is missing');
+  const cards = summaryCards(t);
+  assert.deepEqual(cardMovement(cards.find((c) => c.key === 'dxy').change), { direction: 'up', arrow: '↑' });
+  assert.deepEqual(cardMovement(cards.find((c) => c.key === 'gold_silver_ratio').change), { direction: 'down', arrow: '↓' });
+  assert.equal(cardMovement(0), null);
+  assert.equal(cardMovement(null), null);
+});
 
 const dates = ['2024-01-02', '2024-01-03', '2024-01-04'];
 const t = {

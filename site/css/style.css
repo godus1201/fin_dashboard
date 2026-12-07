@@ -4,6 +4,8 @@
   --surface-1: #ffffff;
   --text-primary: #191919;
   --text-secondary: #666666;
+  --price-up: #c22525;
+  --price-down: #1759b5;
   --grid: #e7e7e7;
   --axis: #c2c2c2;
   --border: rgba(11, 11, 11, 0.10);
@@ -29,6 +31,8 @@
     --surface-1: #191919;
     --text-primary: #efefef;
     --text-secondary: #9c9c9c;
+    --price-up: #ff7474;
+    --price-down: #72b4ff;
     --grid: #303030;
     --axis: #474747;
     --border: rgba(255, 255, 255, 0.10);
@@ -110,6 +114,10 @@ h2 { font-size: 15px; margin: 0; font-weight: 600; }
 .tile .label { color: var(--text-secondary); display: flex; align-items: center; gap: 6px; }
 .tile .key { width: 12px; height: 2px; border-radius: 1px; display: inline-block; }
 .tile .value { font-size: 24px; font-weight: 700; margin-top: 2px; }
+.tile .price { white-space: nowrap; }
+.tile .price-up { color: var(--price-up); }
+.tile .price-down { color: var(--price-down); }
+.tile .price-arrow { margin-inline-start: 4px; }
 .tile .value small { font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-left: 4px; }
 .tile .delta { color: var(--text-secondary); font-size: 12px; }
 .tile .date { color: var(--text-secondary); font-size: 12px; }

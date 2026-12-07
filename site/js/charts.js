@@ -364,6 +364,12 @@ export function viz6(table, { crises = [] } = {}, theme = LIGHT) {
 
 // ---- summary cards ---------------------------------------------------------
 
+export function cardMovement(change) {
+  if (change > 0) return { direction: 'up', arrow: '↑' };
+  if (change < 0) return { direction: 'down', arrow: '↓' };
+  return null;
+}
+
 function lastTwo(values, filled = []) {
   let last = -1, prev = -1;
   for (let i = values.length - 1; i >= 0; i--) {
